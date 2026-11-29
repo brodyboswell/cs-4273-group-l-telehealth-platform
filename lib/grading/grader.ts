@@ -16,12 +16,13 @@ import {
   buildGraderUserMessage,
   countLearnerTurns,
 } from "./prompt";
-import { CRITERIA, MAX_SCORE, RUBRIC_VERSION } from "./rubric";
-import type { GradeReport } from "./types";
+import { CRITERIA, MAX_SCORE_PER_SKILL, RUBRIC_VERSION } from "./rubric";
+import type { CriterionGrade, GradeReport } from "./types";
 
-/** Sessions with fewer learner messages are not graded; there is too little to judge. */
-export const MIN_LEARNER_TURNS = 3;
+/** Sessions with fewer learner messages are too short to observe the planned moments. */
+export const MIN_LEARNER_TURNS = 2;
 
+/** Ten skills with a rationale, a cue, and quotes each need room. */
 const GRADER_MAX_OUTPUT_TOKENS = 4_000;
 const GRADER_ATTEMPTS = 2;
 
@@ -36,48 +37,76 @@ function graderEnvironment(env: Environment): Environment {
   };
 }
 
+function notObservedForAll(reason: string): CriterionGrade[] {
+  return CRITERIA.map((criterion) => ({
+    criterionId: criterion.id,
+    name: criterion.name,
+    status: "not_observed" as const,
+    score: null,
+    moment: null,
+    cue: null,
+    rationale: reason,
+    evidence: [],
+  }));
+}
+
+/** Adds the points and counts the rubric asks to report: rated skills only. */
+export function summarizeScores(criteria: CriterionGrade[]) {
+  const rated = criteria.filter((c) => c.status === "rated");
+  return {
+    pointsEarned: rated.reduce((sum, c) => sum + (c.score ?? 0), 0),
+    pointsPossible: rated.length * MAX_SCORE_PER_SKILL,
+    ratedCount: rated.length,
+    totalSkills: criteria.length,
+  };
+}
+
 /**
- * Grades a practice session against the rubric. Returns an
- * "insufficient_evidence" report for very short sessions, and a clearly
- * labeled placeholder when no AI provider is configured.
+ * Scores a practice session against the Case 1 rubric. Very short sessions,
+ * and sessions with no AI provider configured, return all ten skills as "not
+ * observed" (no score) instead of inventing one.
  */
 export async function gradeTranscript(
   transcript: Transcript,
   env: Environment = process.env,
 ): Promise<GradeReport> {
   const base = {
+    status: "graded" as const,
     sessionId: transcript.sessionId,
     rubricVersion: RUBRIC_VERSION,
     gradedAt: new Date().toISOString(),
     learnerTurnCount: countLearnerTurns(transcript.entries),
   };
 
-  if (base.learnerTurnCount < MIN_LEARNER_TURNS)
+  if (base.learnerTurnCount < MIN_LEARNER_TURNS) {
+    const criteria = notObservedForAll(
+      "The session was too short to observe this skill.",
+    );
     return {
-      status: "insufficient_evidence",
       ...base,
-      minimumLearnerTurns: MIN_LEARNER_TURNS,
-      message: `This session was too short to give feedback. Try sending at least ${MIN_LEARNER_TURNS} messages next time.`,
+      model: "none",
+      criteria,
+      ...summarizeScores(criteria),
+      strengths: [],
+      nextSteps: [
+        `Try sending at least ${MIN_LEARNER_TURNS} messages so the planned moments can be observed.`,
+      ],
     };
+  }
 
-  if (resolveProvider(env) === "mock")
+  if (resolveProvider(env) === "mock") {
+    const criteria = notObservedForAll(
+      "Offline placeholder. No AI provider is configured, so this skill was not scored.",
+    );
     return {
-      status: "graded",
       ...base,
       model: "mock:offline",
-      criteria: CRITERIA.map((criterion) => ({
-        criterionId: criterion.id,
-        name: criterion.name,
-        score: 2,
-        rationale:
-          "Offline placeholder. No AI provider is configured, so this is not a real evaluation.",
-        evidence: [],
-      })),
-      totalScore: CRITERIA.length * 2,
-      maxScore: MAX_SCORE,
+      criteria,
+      ...summarizeScores(criteria),
       strengths: [],
       nextSteps: [],
     };
+  }
 
   const tool = buildGradeTool();
   const history = [
@@ -91,7 +120,7 @@ export async function gradeTranscript(
       graderEnvironment(env),
       [tool],
       GRADE_TOOL_NAME,
-      // Deterministic, and long enough for six criteria with evidence.
+      // Deterministic, and long enough for ten skills with evidence.
       { maxOutputTokens: GRADER_MAX_OUTPUT_TOKENS, temperature: 0 },
     );
     const call = reply.toolCalls.find((c) => c.name === GRADE_TOOL_NAME);
@@ -99,12 +128,10 @@ export async function gradeTranscript(
       if (!call) throw new GradeParseError("The grader did not submit a grade.");
       const parsed = parseGradeInput(call.input, transcript);
       return {
-        status: "graded",
         ...base,
         model: reply.model,
         criteria: parsed.criteria,
-        totalScore: parsed.criteria.reduce((sum, c) => sum + c.score, 0),
-        maxScore: MAX_SCORE,
+        ...summarizeScores(parsed.criteria),
         strengths: parsed.strengths,
         nextSteps: parsed.nextSteps,
       };

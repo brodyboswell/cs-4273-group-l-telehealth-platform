@@ -9,8 +9,9 @@ export function isGradeReport(value: unknown): value is GradeReport {
     typeof value === "object" &&
     value !== null &&
     "status" in value &&
-    ((value as { status: unknown }).status === "graded" ||
-      (value as { status: unknown }).status === "insufficient_evidence")
+    (value as { status: unknown }).status === "graded" &&
+    "criteria" in value &&
+    Array.isArray((value as { criteria: unknown }).criteria)
   );
 }
 
@@ -36,27 +37,30 @@ function Overlay({
 }
 
 function ReportBody({ report }: { report: GradeReport }) {
-  if (report.status === "insufficient_evidence")
-    return (
-      <p className="text-sm leading-relaxed text-charcoal/80">
-        {report.message}
-      </p>
-    );
-
   return (
     <div className="space-y-6">
       {report.model === "mock:offline" && (
         <p className="rounded-panel border border-terracotta/40 bg-white px-3 py-2 text-sm text-charcoal">
-          These scores are placeholders because no AI provider is configured.
+          No AI provider is configured, so this session was not scored.
         </p>
       )}
-      <p className="text-3xl font-semibold">
-        {report.totalScore}
-        <span className="text-lg font-normal text-charcoal/60">
-          {" "}
-          / {report.maxScore}
-        </span>
-      </p>
+
+      {report.ratedCount === 0 ? (
+        <p className="text-2xl font-semibold">No score available</p>
+      ) : (
+        <div>
+          <p className="text-3xl font-semibold">
+            {report.pointsEarned}
+            <span className="text-lg font-normal text-charcoal/60">
+              {" "}
+              / {report.pointsPossible} points
+            </span>
+          </p>
+          <p className="mt-1 text-sm text-charcoal/70">
+            {report.ratedCount} of {report.totalSkills} skills rated
+          </p>
+        </div>
+      )}
 
       {report.strengths.length > 0 && (
         <section>
@@ -95,9 +99,25 @@ function ReportBody({ report }: { report: GradeReport }) {
               className="rounded-panel border border-charcoal/15 bg-white p-3"
             >
               <p className="flex justify-between gap-3 text-sm font-semibold">
-                <span>{criterion.name}</span>
-                <span>{criterion.score} / 3</span>
+                <span>
+                  {criterion.criterionId} {criterion.name}
+                </span>
+                <span>
+                  {criterion.status === "rated"
+                    ? `${criterion.score} / 5`
+                    : "N/A"}
+                </span>
               </p>
+              {criterion.moment && (
+                <p className="mt-0.5 text-xs text-charcoal/50">
+                  {criterion.moment}
+                </p>
+              )}
+              {criterion.cue && (
+                <p className="mt-1 text-sm text-charcoal/70">
+                  Prompted by: {criterion.cue}
+                </p>
+              )}
               <p className="mt-1 text-sm text-charcoal/80">
                 {criterion.rationale}
               </p>

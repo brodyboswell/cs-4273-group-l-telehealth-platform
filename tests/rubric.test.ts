@@ -3,45 +3,56 @@ import { describe, it } from "node:test";
 import {
   CRITERIA,
   MAX_SCORE,
+  MAX_SCORE_PER_SKILL,
   RISK_CUES,
-  RISK_RESPONSE,
   RUBRIC_VERSION,
+  SCORE_SCALE,
 } from "../lib/grading/rubric";
 
-describe("grading rubric", () => {
+describe("Case 1 rubric (v3.1)", () => {
   it("has a version string", () => {
-    assert.ok(RUBRIC_VERSION.length > 0);
+    assert.equal(RUBRIC_VERSION, "case1-v3.1");
   });
 
-  it("has unique criterion ids", () => {
-    const ids = CRITERIA.map((c) => c.id);
-    assert.equal(new Set(ids).size, ids.length);
-    assert.ok(!ids.includes(RISK_RESPONSE.id));
+  it("defines the ten skills D1 to D10 in order", () => {
+    assert.deepEqual(
+      CRITERIA.map((c) => c.id),
+      Array.from({ length: 10 }, (_, i) => `D${i + 1}`),
+    );
+    for (const criterion of CRITERIA) {
+      assert.ok(criterion.name.trim().length > 0, criterion.id);
+      assert.ok(criterion.cue.trim().length > 0, criterion.id);
+      assert.ok(criterion.plannedMoment.trim().length > 0, criterion.id);
+      assert.ok(criterion.objective.trim().length > 0, criterion.id);
+    }
   });
 
-  it("defines levels 0 through 3 in order for every criterion", () => {
+  it("defines scores 1 to 5 with two examples each for every skill", () => {
     for (const criterion of CRITERIA) {
       assert.deepEqual(
         criterion.levels.map((l) => l.score),
-        [0, 1, 2, 3],
+        [1, 2, 3, 4, 5],
         criterion.id,
       );
       for (const level of criterion.levels) {
-        assert.ok(level.descriptor.trim().length > 0, criterion.id);
+        assert.ok(level.criterion.trim().length > 0, criterion.id);
+        assert.equal(level.examples.length, 2);
+        for (const example of level.examples)
+          assert.ok(example.trim().length > 0, criterion.id);
       }
     }
   });
 
-  it("computes the maximum score from the criteria", () => {
-    assert.equal(MAX_SCORE, CRITERIA.length * 3);
+  it("describes each score in general terms", () => {
+    assert.deepEqual(Object.keys(SCORE_SCALE), ["1", "2", "3", "4", "5"]);
   });
 
-  it("has non-empty, distinct risk cue lines", () => {
-    assert.ok(RISK_CUES.length > 0);
-    const texts = RISK_CUES.map((c) => c.text);
-    for (const text of texts) {
-      assert.ok(text.trim().length > 0);
-    }
-    assert.equal(new Set(texts).size, texts.length);
+  it("scores out of 50 when all ten skills are rated", () => {
+    assert.equal(MAX_SCORE_PER_SKILL, 5);
+    assert.equal(MAX_SCORE, 50);
+  });
+
+  it("has no scripted risk cues", () => {
+    assert.deepEqual(RISK_CUES, []);
   });
 });
