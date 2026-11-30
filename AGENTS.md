@@ -121,6 +121,14 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-11-30 — Remove the custom persona's deleted risk-cue dependency**
+Context: PR #47 emptied `RISK_CUES`, but the custom persona still dereferenced a missing self-harm cue at module load, breaking production page-data collection for `/api/chat`.
+Decision: Remove the cue lookup and scripted cue from custom personas, apply the default persona's self-harm and violence content limits, and update the custom-persona regression test. Add root application lint, typecheck, tests, and production build to CI alongside the original exercises.
+Rationale: Custom personas follow the revised content policy and can load without scripted risk cues; CI now checks the deployed application.
+Gotcha: A non-null assertion on a lookup does not validate that the item exists at runtime.
+
+---
+
 **2026-11-16 — Voice agent on Supabase auth, explicit sessions and custom clients**
 Context: Main added Supabase login (middleware returns 401 for `/api/*` without a user), explicit `/sessions/new` session IDs, learner-created clients and owner fields on transcripts. The Python voice agent has no user cookie and its transcript writer dropped unknown fields.
 Decision: Agent-only routes live under `/api/voice/` (`persona`, `activity`, `action`); middleware skips the user check for them and each route requires the shared `VOICE_AGENT_SECRET` header. The persona comes from the session transcript (`personaForTranscript`), `/api/livekit-token` checks the logged-in user owns the session, and the agent never creates a transcript. `transcript_store.py` keeps every field it does not know and stops writing once `endedAt` is set. Voice is hidden in browser storage mode.

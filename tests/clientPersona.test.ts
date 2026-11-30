@@ -73,12 +73,13 @@ describe("client persona template", () => {
     assert.match(style(17), /older teenager/);
   });
 
-  it("uses the shared self-harm cue verbatim and omits the default client's anger cue", () => {
+  it("builds with no scripted risk cues and enforces the default persona's content limits", () => {
+    assert.deepEqual(RISK_CUES, []);
     const prompt = buildClientPersona(MAYA).systemPrompt;
-    const selfHarm = RISK_CUES.find((cue) => cue.id === "self_harm")!;
-    const anger = RISK_CUES.find((cue) => cue.id === "anger")!;
-    assert.ok(prompt.includes(`"${selfHarm.text}"`));
-    assert.ok(!prompt.includes(anger.text));
+    assert.match(prompt, /Never mention, hint at, or act out self-harm/);
+    assert.match(prompt, /Never mention, threaten, or describe violence/);
+    assert.match(prompt, /These limits also apply to background facts in the SCENARIO block/);
+    assert.doesNotMatch(prompt, /RISK CUE|I should just disappear\.|Sometimes I want to fight back/);
   });
 
   it("fences the scenario so it cannot close the block or inject placeholders", () => {
