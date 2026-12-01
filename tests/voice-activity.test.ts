@@ -5,6 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { POST } from "../app/api/voice/activity/route";
 import { GET as getPersona } from "../app/api/voice/persona/route";
+import {
+  GET as getVoiceTranscript,
+  POST as postVoiceTranscript,
+} from "../app/api/voice/transcript/route";
 import { DEFAULT_PERSONA } from "../lib/chat/persona";
 import {
   endPracticeSession,
@@ -161,5 +165,87 @@ describe("voice persona endpoint", () => {
     assert.equal(data.name, DEFAULT_PERSONA.name);
     assert.equal(data.ended, false);
     assert.equal((await persona("voice-persona-none")).status, 404);
+  });
+});
+
+describe("voice transcript endpoint", () => {
+  function read(sessionId: string, secret: string | null = SECRET) {
+    return getVoiceTranscript(
+      new Request(`http://localhost/api/voice/transcript?sessionId=${sessionId}`, {
+        headers: secret ? { [VOICE_AGENT_SECRET_HEADER]: secret } : {},
+      }),
+    );
+  }
+  function append(body: unknown, secret: string | null = SECRET) {
+    return postVoiceTranscript(
+      new Request("http://localhost/api/voice/transcript", {
+        method: "POST",
+        headers: secret ? { [VOICE_AGENT_SECRET_HEADER]: secret } : {},
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  it("reads and appends spoken turns for the agent, keeping the owner", async () => {
+    await startSession("voice-turns-1");
+    const res = await append({
+      sessionId: "voice-turns-1",
+      speaker: "learner",
+      text: "  Hi Jacob  ",
+    });
+    assert.equal(res.status, 200);
+    const reply = await append({
+      sessionId: "voice-turns-1",
+      speaker: "virtual_client",
+      text: "Hey.",
+      model: "anthropic:test",
+      latencyMs: 812.4,
+    });
+    assert.equal(reply.status, 200);
+
+    const data = await (await read("voice-turns-1")).json();
+    const entries = data.transcript.entries;
+    assert.equal(data.transcript.ownerId, OWNER);
+    assert.deepEqual(
+      entries.slice(-2).map((e: { speaker: string; text: string }) => [e.speaker, e.text]),
+      [["learner", "Hi Jacob"], ["virtual_client", "Hey."]],
+    );
+    assert.equal(entries.at(-1).latencyMs, 812);
+  });
+
+  it("requires the secret, never creates sessions, and stops after the end", async () => {
+    assert.equal((await read("voice-turns-1", null)).status, 401);
+    assert.equal(
+      (await append({ sessionId: "voice-turns-1", speaker: "learner", text: "x" }, null)).status,
+      401,
+    );
+    assert.equal((await read("voice-turns-none")).status, 404);
+    assert.equal(
+      (await append({ sessionId: "voice-turns-none", speaker: "learner", text: "x" })).status,
+      404,
+    );
+    assert.equal(await readTranscript("voice-turns-none"), null);
+
+    await startSession("voice-turns-2");
+    await endPracticeSession("voice-turns-2", OWNER);
+    assert.equal(
+      (await append({ sessionId: "voice-turns-2", speaker: "learner", text: "late" })).status,
+      409,
+    );
+  });
+
+  it("rejects other speakers and malformed turns", async () => {
+    for (const body of [
+      { sessionId: "voice-turns-1", speaker: "system", text: "x" },
+      { sessionId: "voice-turns-1", speaker: "learner", text: "   " },
+      { sessionId: "voice-turns-1", speaker: "learner", text: "x", latencyMs: -1 },
+      { sessionId: "../x", speaker: "learner", text: "x" },
+    ])
+      assert.equal((await append(body)).status, 400);
+    assert.equal(
+      (await append({ sessionId: "voice-turns-1", speaker: "learner", text: "x".repeat(2001) }))
+        .status,
+      413,
+    );
   });
 });

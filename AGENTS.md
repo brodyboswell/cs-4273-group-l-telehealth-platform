@@ -121,6 +121,14 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-11-30 — Supabase transcript storage and hosted voice agent**
+Context: The team wants voice on the Vercel site, where browser storage mode has no server transcript and the Python agent ran only on a laptop, reading and writing transcript files.
+Decision: Add `PRACTICE_STORAGE=supabase`: `lib/chat/transcriptDb.ts` stores the same Transcript JSON in a `practice_transcripts` row (supabase/migrations/), with appends done atomically by the `append_practice_transcript_entry` function, using the server-only `SUPABASE_SECRET_KEY` (RLS on, no policies). The agent now reads and appends through `/api/voice/transcript` (`voice-agent/transcript_client.py`; `transcript_store.py` removed), so it can be hosted on LiveKit Cloud (`voice-agent/Dockerfile`). `LIVEKIT_AGENT_NAME` makes the token route dispatch calls to a named agent.
+Rationale: Same transcriptStore API and Transcript shape in every mode, no learner data reachable with the publishable key, and one code path for local and hosted agents.
+Gotcha: The secret key bypasses RLS; keep it server-only. Use different `LIVEKIT_AGENT_NAME`s for local and hosted agents on one LiveKit project. Old deployments treat `PRACTICE_STORAGE=supabase` as browser mode.
+
+---
+
 **2026-11-30 — Remove the custom persona's deleted risk-cue dependency**
 Context: PR #47 emptied `RISK_CUES`, but the custom persona still dereferenced a missing self-harm cue at module load, breaking production page-data collection for `/api/chat`.
 Decision: Remove the cue lookup and scripted cue from custom personas, apply the default persona's self-harm and violence content limits, and update the custom-persona regression test. Add root application lint, typecheck, tests, and production build to CI alongside the original exercises.

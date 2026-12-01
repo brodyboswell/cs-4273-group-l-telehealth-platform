@@ -8,14 +8,22 @@
  * text chat, the voice call, and the stored transcript together.
  *
  * Only the logged-in learner who owns the session gets a token, and only while
- * the session is open; voice needs file transcript storage, because the agent
- * writes the same transcript file the text chat uses.
+ * the session is open; voice needs server transcript storage (file or
+ * Supabase), because the agent saves to the same transcript as the text chat.
+ *
+ * With LIVEKIT_AGENT_NAME set, the token asks LiveKit to send the call to the
+ * agent registered under that name (voice-agent/.env LIVEKIT_AGENT_NAME), so a
+ * hosted agent and a developer's local agent never take each other's calls.
  *
  * LIVEKIT_API_KEY / LIVEKIT_API_SECRET never reach the browser — only the
  * signed token does. Get these from https://cloud.livekit.io (Settings ->
  * API keys) and put them in .env.local, alongside LIVEKIT_URL.
  */
-import { AccessToken } from "livekit-server-sdk";
+import {
+  AccessToken,
+  RoomAgentDispatch,
+  RoomConfiguration,
+} from "livekit-server-sdk";
 import { auth } from "@/lib/auth/server";
 import { jsonError } from "@/lib/chat/http";
 import { usesBrowserSessions } from "@/lib/chat/storageMode";
@@ -34,7 +42,7 @@ export async function POST(request: Request) {
   if (usesBrowserSessions())
     return jsonError(
       503,
-      "Voice sessions need file transcript storage (PRACTICE_STORAGE=file).",
+      "Voice sessions need server transcript storage (PRACTICE_STORAGE=file or supabase).",
     );
 
   const apiKey = process.env.LIVEKIT_API_KEY;
@@ -87,6 +95,11 @@ export async function POST(request: Request) {
     canPublishData: true,
     canSubscribe: true,
   });
+  const agentName = process.env.LIVEKIT_AGENT_NAME?.trim();
+  if (agentName)
+    token.roomConfig = new RoomConfiguration({
+      agents: [new RoomAgentDispatch({ agentName })],
+    });
 
   return Response.json(
     { token: await token.toJwt(), url, identity, room: sessionId },
