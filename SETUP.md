@@ -37,8 +37,8 @@ Run the telehealth practice platform locally. Parts 1–2 required; rest optiona
    Open [http://localhost:3000](http://localhost:3000) → redirects to `/login`.
 
 5. Get an account (either):
+   - **Dev account** (or `/login`): username `devacc@example.com`, ask a teammate for password.
    - **Create account** (or `/signup`): real email, password 8+ chars. Open confirmation link **in same browser** → signs you in, opens `/sessions/new`.
-   - Teammate adds you: **Authentication → Users → Add user**, **Auto Confirm User** checked.
 
 6. Log in → **Start practice session** on `/sessions/new`.
 
@@ -62,7 +62,7 @@ Use team's shared LLM API key. Don't create your own key or account.
    ANTHROPIC_API_KEY=sk-ant-...
    ```
 
-   - Note: it may be a different provider not necessarily Anthropic. Ask teammate for the correct env var name,
+   - Note: it may be a different provider, not necessarily Anthropic. Ask teammate for the correct env var name,
 
 3. Restart `npm run dev`, send a chat message. Non-mock reply means the key works.
 
