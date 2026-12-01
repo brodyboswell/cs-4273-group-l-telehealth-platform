@@ -16,16 +16,20 @@ Browser (VoicePanel)  --WebRTC via LiveKit Cloud-->  voice-agent/agent.py (Pytho
       | (logged-in owner of the session only)                  | (x-voice-agent-secret header)
       v                                                        v
 app/api/livekit-token/route.ts  (mints a short-lived join token)   app/api/voice/persona/route.ts
-                                                                     |
+                                                                   app/api/voice/transcript/route.ts
+                                                                     |  (read + append spoken turns)
                                                                      v
-                                                  voice-agent/transcript_store.py
-                                                  reads/writes the SAME
-                                                  data/transcripts/<sessionId>.json
-                                                  files as lib/chat/transcriptStore.ts
+                                                  lib/chat/transcriptStore.ts — the SAME transcript
+                                                  the Text tab uses: JSON files locally
+                                                  (PRACTICE_STORAGE=file) or the Supabase
+                                                  practice_transcripts table (=supabase)
 ```
 
+The agent never reads or writes transcript storage itself (`voice-agent/transcript_client.py`
+calls the app's API), so it runs the same on a laptop and hosted on LiveKit Cloud.
+
 The practice session ID (from the URL, `/practice/<sessionId>`, created on `/sessions/new`) doubles
-as the LiveKit room name, which is what ties the voice call to the right transcript file. The
+as the LiveKit room name, which is what ties the voice call to the right transcript. The
 persona comes from that session's transcript, so a learner-created client is the same character
 in Text and Voice.
 
@@ -123,7 +127,10 @@ panel and get written to the transcript, identically to a Text-mode conversation
 | `lib/voice/agentAuth.ts`, `lib/voice/agentRoutes.ts` | The shared-secret check for agent-only routes and the paths middleware lets through to it |
 | `components/chat/VoicePanel.tsx` | Browser UI: connects to the LiveKit room, renders captions from the transcription data channel, mic start/mute/stop |
 | `voice-agent/agent.py` | The LiveKit Agents entrypoint: STT → Claude → TTS, writing every finalized turn to the transcript |
-| `voice-agent/transcript_store.py` | Python mirror of `lib/chat/transcriptStore.ts` — same JSON file format, same `data/transcripts/` folder |
+| `voice-agent/transcript_client.py` | Reads the transcript and appends spoken turns through `/api/voice/transcript` (in order, from one background writer) |
+| `app/api/voice/transcript/route.ts` | Agent-only transcript read/append; never creates a session, 409 after the session ended |
+| `lib/chat/transcriptDb.ts`, `supabase/migrations/…_practice_transcripts.sql` | Supabase storage mode: one row per session, atomic appends in the database |
+| `voice-agent/Dockerfile`, `.dockerignore` | Container for hosting the agent on LiveKit Cloud |
 | `voice-agent/persona_client.py` | Fetches the session's persona from `/api/voice/persona` instead of hardcoding it a second time |
 | `voice-agent/next_api.py` | Base URL and `VOICE_AGENT_SECRET` header for the agent's calls to Next.js |
 | `app/api/voice/activity/route.ts` | Validates and describes an activity snapshot with the shared activity registry for the voice agent; with `record: true` it also logs the learner's update to the transcript |
@@ -132,11 +139,11 @@ panel and get written to the transcript, identically to a Text-mode conversation
 
 ## How continuity between Text and Voice works
 
-Starting Voice mode on a session that has no transcript yet creates one and has Jacob speak his
-scripted opening line out loud (`get_or_create_transcript`, matching the Text tab's behavior for
-a new session). Starting Voice mode on a session that already has messages — because the learner
-typed first, or had an earlier voice call — loads the existing transcript, primes the LLM's chat
-history from it, and stays silent (no repeated greeting); the learner can just start talking.
+The transcript is created when the learner starts the session on `/sessions/new`; the agent never
+creates one. If the learner hasn't spoken yet, the client says the scripted opening line out loud.
+Starting Voice mode on a session that already has messages — because the learner typed first, or
+had an earlier voice call — loads the existing transcript, primes the LLM's chat history from it,
+and stays silent (no repeated greeting); the learner can just start talking.
 Every finalized turn, from either side, is appended live, so switching back to Text immediately
 shows what was said by voice.
 
@@ -191,17 +198,38 @@ accurate than the multilingual mode.
 
 ## Known limits (prototype)
 
-- Same file-based, process-local transcript storage as the Text tab (see `docs/chat-api.md`) —
-  not safe for multiple server instances, and won't persist on a serverless host. The agent re-reads
-  the file before each append so it doesn't overwrite entries the Next.js server adds during a call,
-  but the two processes still don't share a lock.
-- Voice needs file transcript storage; the Voice tab is hidden in browser storage mode
-  (`PRACTICE_STORAGE=browser`, the default on Vercel), because the agent writes the transcript file.
+- File storage (local default) is process-local; use `PRACTICE_STORAGE=supabase` for the hosted
+  site, where appends are atomic in the database across server instances.
+- Voice needs server transcript storage; the Voice tab is hidden in browser storage mode
+  (`PRACTICE_STORAGE=browser`, the default on Vercel when nothing is set).
+- The free LiveKit Cloud Build plan has small inference credits for STT/TTS, a 5-session limit
+  and cold starts for hosted agents; check the project's usage page before a demo.
 - The LiveKit room is protected by the token route (owner only), but a learner could still keep a
   call open briefly after ending the session; the agent records nothing after `endedAt` is set.
 - Do not send real client or patient data through this voice pipeline — same guidance as the
   Text tab, now also covering a third-party speech-to-text/text-to-speech vendor via LiveKit
   Inference, in addition to the LLM provider.
+
+## Hosting the voice online (Vercel + LiveKit Cloud)
+
+1. **Database (once):** Supabase dashboard → SQL Editor → paste
+   `supabase/migrations/20261130000000_practice_transcripts.sql` → Run.
+2. **Vercel → Settings → Environment Variables (Production):** `PRACTICE_STORAGE=supabase`,
+   `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → a *secret* key),
+   `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `VOICE_AGENT_SECRET` (a new random
+   value), `LIVEKIT_AGENT_NAME=telehealth-voice`, and the existing `ANTHROPIC_API_KEY`. Redeploy.
+   Older app versions treat `PRACTICE_STORAGE=supabase` as browser mode, so these can be added safely
+   before the new code is deployed.
+3. **Agent on LiveKit Cloud** (from `voice-agent/`, with the LiveKit CLI installed):
+   `lk cloud auth`, then
+   `lk agent create --secrets-file secrets.env` where `secrets.env` (never committed) holds
+   `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `NEXTJS_BASE_URL=https://<production Vercel URL>`,
+   `VOICE_AGENT_SECRET` (same as Vercel) and `LIVEKIT_AGENT_NAME=telehealth-voice`. Do not put
+   `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` in it; LiveKit Cloud injects them.
+   Later changes: `lk agent deploy`. Logs: `lk agent logs`.
+4. **Local development on the same LiveKit project:** set `LIVEKIT_AGENT_NAME=telehealth-voice-dev`
+   in both `.env.local` and `voice-agent/.env`, so local calls go to the local agent and site calls
+   go to the hosted one.
 
 ## Changing the voice or STT/TTS models
 

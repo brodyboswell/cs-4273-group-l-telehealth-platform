@@ -1,0 +1,10 @@
+# Tests and local-only files are not needed in the hosted agent.
+test_*.py
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+*.log
+livekit.toml.bak

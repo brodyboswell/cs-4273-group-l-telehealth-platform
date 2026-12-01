@@ -5,10 +5,12 @@ The realtime voice AI agent for the telehealth practice room. This is a
 separate Python process (run with `python agent.py dev`) that joins the same
 LiveKit room the browser's VoicePanel connects to, listens to the learner's
 microphone, and speaks back as the virtual client persona ("Jacob") — while
-writing every finalized turn, from both sides, into the exact same transcript
-JSON file the Next.js text chat (app/api/chat, lib/chat/transcriptStore.ts)
-reads and writes. That shared file is what lets a learner switch between the
-Text and Voice tabs mid-session without losing the conversation.
+saving every finalized turn, from both sides, into the same session transcript
+the Next.js text chat uses, through POST /api/voice/transcript (the server
+keeps it in files locally or in Supabase when hosted). That shared transcript
+is what lets a learner switch between the Text and Voice tabs mid-session
+without losing the conversation. The agent never touches the storage itself,
+so it can run on a laptop or hosted on LiveKit Cloud.
 
 It also listens for the on-screen activity the browser shares over the room
 (topic "telehealth.activity", sent by VoicePanel from the ActivityBridge), so
@@ -29,9 +31,12 @@ project and filling in voice-agent/.env (copy of .env.example).
 from __future__ import annotations
 
 import asyncio
+import faulthandler
 import json
 import logging
 import os
+import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -60,7 +65,7 @@ from activity_client import (
 )
 from feeling_faces import MOOD_IDS, feeling_face_svg
 from persona_client import Persona, PersonaFetchError, fetch_persona
-from transcript_store import Transcript, append_entry, read_transcript
+from transcript_client import Transcript, TranscriptError, append_entry, read_transcript
 
 logger = logging.getLogger("telehealth-voice-agent")
 
@@ -69,6 +74,12 @@ logger = logging.getLogger("telehealth-voice-agent")
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-4-5")
+
+# When set, this agent only joins rooms that ask for it by name (the token
+# route adds the dispatch when the app's LIVEKIT_AGENT_NAME matches), so a
+# hosted agent and a developer's local agent on the same LiveKit project never
+# take each other's calls. Leave empty for automatic dispatch to every room.
+AGENT_NAME = os.environ.get("LIVEKIT_AGENT_NAME", "").strip()
 
 # Must match ACTIVITY_TOPIC in components/chat/VoicePanel.tsx.
 ACTIVITY_TOPIC = "telehealth.activity"
@@ -176,6 +187,25 @@ DEFAULT_VOICE_ACTIVITY_LIMIT = (
     "select, move or draw anything on it yourself. Do not say that you are doing so."
 )
 
+def _warm_up_audio_resampler() -> None:
+    """Initializes the SoX resampler inside LiveKit's native library once,
+    before any call. On Windows, two resamplers set up at the same moment (the
+    learner's microphone and the client's first spoken line) could both build
+    SoX's shared FFT cache and hit 'Assertion failed: LSX_FFT_BR == NULL',
+    which pops up a dialog that freezes the call's audio. Doing it here, on one
+    thread at startup, means later calls find the cache already built."""
+    try:
+        for quality in rtc.AudioResamplerQuality:
+            resampler = rtc.AudioResampler(48000, 24000, num_channels=1, quality=quality)
+            resampler.push(rtc.AudioFrame.create(48000, 1, 480))
+            resampler.flush()
+    except Exception as err:  # noqa: BLE001 - best effort; never block startup
+        logger.warning("Audio resampler warm-up skipped: %s", err)
+
+
+# Runs at import, so also in every job process LiveKit Cloud starts.
+_warm_up_audio_resampler()
+
 server = AgentServer()
 
 
@@ -220,7 +250,7 @@ class VirtualClientAgent(Agent):
         super().__init__(instructions=instructions, chat_ctx=chat_ctx, tools=tools)
 
 
-@server.rtc_session()
+@server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
     # Each log line gets these fields, so terminal output is easy to match up
     # to a specific learner session while debugging.
@@ -244,7 +274,11 @@ async def entrypoint(ctx: JobContext) -> None:
 
     # The server creates the transcript when the learner starts the session;
     # the agent only ever appends to it.
-    transcript = read_transcript(session_id)
+    try:
+        transcript = await asyncio.to_thread(read_transcript, session_id)
+    except TranscriptError as err:
+        logger.error("Could not load the transcript, aborting job: %s", err)
+        raise
     if transcript is None or persona.ended or transcript.ended:
         logger.error("Session %s is missing or has ended; not joining", session_id)
         return
@@ -254,6 +288,13 @@ async def entrypoint(ctx: JobContext) -> None:
         entry.get("speaker") == "learner" for entry in transcript.entries
     )
     chat_ctx = _build_chat_ctx(transcript)
+    logger.info(
+        "Loaded session %s: %d transcript entries, persona %s, opening line: %s",
+        session_id,
+        len(transcript.entries),
+        persona.name,
+        is_new_session,
+    )
 
     session: AgentSession = AgentSession(
         # LiveKit Inference bundles STT/TTS through the LiveKit Cloud
@@ -675,6 +716,35 @@ async def entrypoint(ctx: JobContext) -> None:
     # already records for text turns.
     last_user_turn_at: float | None = None
 
+    # Turns are saved one at a time, in order, by a single background writer,
+    # so a slow request never blocks audio and two turns never swap places.
+    pending_turns: asyncio.Queue[tuple[str, str, dict[str, Any]]] = asyncio.Queue()
+
+    async def save_turns() -> None:
+        while True:
+            speaker, text, extra = await pending_turns.get()
+            try:
+                saved = await asyncio.to_thread(
+                    append_entry, session_id, speaker, text, **extra  # type: ignore[arg-type]
+                )
+                if not saved:
+                    logger.info("Session ended; turn not recorded")
+            except TranscriptError as err:
+                logger.warning("Could not save a %s turn: %s", speaker, err)
+            finally:
+                pending_turns.task_done()
+
+    turn_writer = asyncio.create_task(save_turns())
+
+    async def flush_turns() -> None:
+        try:
+            await asyncio.wait_for(pending_turns.join(), timeout=10)
+        except asyncio.TimeoutError:
+            logger.warning("Some turns were not saved before shutdown")
+        turn_writer.cancel()
+
+    ctx.add_shutdown_callback(flush_turns)
+
     @session.on("conversation_item_added")
     def _on_conversation_item_added(ev: ConversationItemAddedEvent) -> None:
         nonlocal last_user_turn_at
@@ -688,20 +758,53 @@ async def entrypoint(ctx: JobContext) -> None:
 
         if role == "user":
             last_user_turn_at = time.monotonic()
-            append_entry(transcript, "learner", text)
+            pending_turns.put_nowait(("learner", text, {}))
         elif role == "assistant":
             latency_ms = None
             if last_user_turn_at is not None:
                 latency_ms = (time.monotonic() - last_user_turn_at) * 1000.0
                 last_user_turn_at = None
-            append_entry(
-                transcript,
-                "virtual_client",
-                text,
-                model=f"anthropic:{ANTHROPIC_MODEL}",
-                latency_ms=latency_ms,
+            pending_turns.put_nowait(
+                (
+                    "virtual_client",
+                    text,
+                    {"model": f"anthropic:{ANTHROPIC_MODEL}", "latency_ms": latency_ms},
+                )
             )
 
+    # Diagnostics: if nobody has spoken 15 s into the call, print what every
+    # thread is waiting on. A plain thread, so it still runs if the agent's
+    # event loop itself is stuck.
+    heard_speech = threading.Event()
+
+    @session.on("agent_state_changed")
+    def _on_agent_state(ev: Any) -> None:
+        logger.info("Agent state: %s -> %s", ev.old_state, ev.new_state)
+        if ev.new_state == "speaking":
+            heard_speech.set()
+
+    @session.on("user_input_transcribed")
+    def _on_user_transcribed(ev: Any) -> None:
+        heard_speech.set()
+        if ev.is_final:
+            logger.info("Heard the learner: %r", ev.transcript)
+
+    @session.on("error")
+    def _on_session_error(ev: Any) -> None:
+        logger.error("Voice session error from %s: %s", type(ev.source).__name__, ev.error)
+
+    def _report_if_silent() -> None:
+        if heard_speech.is_set():
+            return
+        logger.warning(
+            "No speech in or out 15 s after the call started; dumping all threads:"
+        )
+        faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
+
+    silence_check = threading.Timer(15.0, _report_if_silent)
+    silence_check.daemon = True
+
+    logger.info("Starting the voice session")
     await session.start(
         agent=agent,
         room=ctx.room,
@@ -720,6 +823,8 @@ async def entrypoint(ctx: JobContext) -> None:
     if is_new_session:
         session.say(persona.opening_line, add_to_chat_ctx=False)
     session_started.set()
+    logger.info("Voice session started (opening line queued: %s)", is_new_session)
+    silence_check.start()
 
 
 if __name__ == "__main__":
