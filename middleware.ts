@@ -1,7 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "./lib/supabase/config";
+import { LOGIN_DESTINATIONS, effectiveRole } from "./lib/auth/authTypes";
 import { VOICE_AGENT_ROUTES } from "./lib/voice/agentRoutes";
+
+const PUBLIC_AUTH_PAGES = ["/login", "/signup", "/forgot-password"];
+// Signed-in pages every role may open, in addition to its home page.
+const SHARED_ACCOUNT_PAGES = ["/reset-password"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -12,7 +17,7 @@ export async function middleware(request: NextRequest) {
     return response;
   }
   const isApi = request.nextUrl.pathname.startsWith("/api/");
-  const isAuthPage = request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/signup";
+  const isAuthPage = PUBLIC_AUTH_PAGES.includes(request.nextUrl.pathname);
   const noStore = (result: NextResponse) => {
     result.headers.set("Cache-Control", "private, no-store");
     return result;
@@ -45,9 +50,39 @@ export async function middleware(request: NextRequest) {
     response.cookies.getAll().forEach((cookie) => denied.cookies.set(cookie));
     return noStore(denied);
   }
+  if (data.user && !isAuthPage) {
+    const role = effectiveRole(data.user);
+    const home = LOGIN_DESTINATIONS[role];
+    const allowed = SHARED_ACCOUNT_PAGES.includes(request.nextUrl.pathname) || (role === "student"
+      ? request.nextUrl.pathname === home
+      : request.nextUrl.pathname !== LOGIN_DESTINATIONS.student);
+    if (!allowed) {
+      const redirected = isApi
+        ? NextResponse.json({ error: "Your account doesn't have access to this." }, { status: 403 })
+        : NextResponse.redirect(new URL(home, request.url));
+      response.cookies.getAll().forEach((cookie) => redirected.cookies.set(cookie));
+      return noStore(redirected);
+    }
+  }
   return noStore(response);
 }
 
 export const config = {
-  matcher: ["/login", "/signup", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
+  matcher: [
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/reset-password",
+    "/class-code",
+    "/welcome",
+    "/dashboard",
+    "/settings",
+    "/clients/:path*",
+    "/students/:path*",
+    "/assignments/:path*",
+    "/grades/:path*",
+    "/practice/:path*",
+    "/sessions/:path*",
+    "/api/:path*",
+  ],
 };

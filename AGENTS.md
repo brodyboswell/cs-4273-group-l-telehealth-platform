@@ -49,6 +49,10 @@ components/activities/       # Activity-specific UI
 components/chat/             # Persistent conversation panel
 components/session/          # Shared session shell, header, cameras, toolbar
 lib/activities/              # Activity definitions, validation, tools, and registry
+app/(educator)/              # Educator dashboard, My Clients, roster, assignments, grades
+components/educator/         # Educator workspace UI
+lib/educator/                # Educator validation, Supabase queries, and server actions
+supabase/migrations/         # SQL to run in the Supabase SQL Editor
 docs/                        # Architecture and UI prototype references
 unit-tests/                  # Cross-stack unit-test exercises
 public/                      # Static images and avatars
@@ -120,6 +124,62 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 ## Decisions & Gotchas Log
 
 *Append-only. Add new entries at the top.*
+
+**2026-12-03 — Password reset by emailed code instead of link**
+Context: Reset links failed for ou.edu addresses, likely because Microsoft 365 link scanning used up the one-time link before the user clicked it.
+Decision: `/forgot-password` still calls `resetPasswordForEmail`, then asks for the emailed code. `verifyResetCodeAction` validates the code with `lib/auth/resetCode.ts` (6–10 digits; spaces and dashes are stripped), calls `verifyOtp({ type: "recovery" })` on the server client so session cookies are written, sets the existing recovery cookie, and redirects to `/reset-password`. The Supabase "Reset Password" email template must show `{{ .Token }}` and no link.
+Rationale: Scanners cannot redeem a code, and the code works in any browser, so it no longer depends on the PKCE verifier cookie.
+Gotcha: The link and the code are the same one-time token, so a template that also includes `{{ .ConfirmationURL }}` can still be used up by a scanner. The `/auth/callback` recovery branch remains for old emails.
+
+---
+
+**2026-12-03 — Forgot-password recovery for both roles**
+Context: Students and educators who forget their password need to reset it without an administrator.
+Decision: The log-in form links to `/forgot-password?role=…`, which calls `resetPasswordForEmail` from the browser with `/auth/callback` as the redirect. Supabase's PKCE verifier is marked as a recovery, so the callback reads `redirectType === "recovery"`, sets the httpOnly `practice_password_recovery` cookie (the user ID, 15 minutes), and redirects to `/reset-password`. That page and `resetPasswordAction` require the cookie to match the signed-in user, then update the password, clear the cookie, and send the user to their role's home. Middleware treats `/forgot-password` as public and lets every role open `/reset-password`.
+Rationale: Reuses the callback URL already on Supabase's redirect allow-list. The marker stops `/reset-password` from bypassing the current-password check in Settings for an ordinary signed-in session.
+Gotcha: Reset links work only in the browser that requested them, because the PKCE verifier is a cookie. Delivery needs Supabase email: the built-in sender only reaches project team members and is rate-limited. The marker is a UX guard, not a security boundary, because any session can already call Supabase `updateUser` unless "Secure password change" is enabled. auth-js omits `redirectType` from its types, so `lib/auth/server.ts` reads it defensively.
+
+---
+
+**2026-12-03 — Change password in Settings**
+Context: Educators need to change their password from the Settings page.
+Decision: `changePasswordAction` re-verifies the current password with `signInWithPassword` for the signed-in email, then calls `auth.updateUser({ password })`. `lib/auth/password.ts` holds the shared rules: 8 to 72 bytes, different from the current password, and confirmed.
+Rationale: Requiring the current password stops an unattended signed-in browser from taking over the account, and the fresh sign-in also satisfies Supabase's "secure password change" reauthentication window.
+Gotcha: This is a change for signed-in users, not "forgot password" recovery. Emailed reset links still need the SMTP setup and a recovery callback page. A failed re-check returns an error without clearing the session.
+
+---
+
+**2026-12-03 — Educator name and title profile**
+Context: Educators should be addressed by name, set on first log-in and changeable later.
+Decision: Store `title`, `first_name`, and `last_name` in Supabase `user_metadata`, validated by `lib/auth/profile.ts` (titles from `EDUCATOR_TITLES`, names up to 50 letters/spaces/apostrophes/hyphens/periods) and saved by `saveEducatorProfileAction`. The educator and `/sessions` layouts redirect educators without a complete profile to `/welcome`; `/settings` edits it. Layouts pass "Title First Last" to `AccountMenu` through `AccountNameProvider`, which falls back to "Account".
+Rationale: No new table or migration, and the name is available wherever the user is already loaded.
+Gotcha: `user_metadata` is owner-editable, so the name is display-only and must not be trusted for authorization. Practice rooms show the name but do not force the welcome prompt.
+
+---
+
+**2026-12-01 — Educator workspace in Supabase**
+Context: Educators need a dashboard, saved clients, a student roster, assignments with due dates, and grades, and the data must be shared across devices.
+Decision: Educators land on `/dashboard`. `/sessions/new` is "Create a practice session": step 1 saves the client to My Clients or tests it; ending a test of an unsaved client returns to `/sessions/new?tested=<id>` with a save prompt (the tested client is kept in this tab's sessionStorage by `lib/educator/testClient.ts`). My Clients (`/clients`) supports test, assign, edit, duplicate, and delete. `/students`, `/assignments`, and `/grades` share tabs. Data lives in four Supabase tables from `supabase/migrations/20261201000000_educator_workspace.sql` (`educator_clients`, `roster_students`, `assignments`, `assignment_students`) with row-level security on `educator_id = auth.uid()`; server actions in `lib/educator/actions.ts` validate every input with `lib/educator/validation.ts` and also check the educator role. Grades are entered by hand per rubric criterion (0–3) with optional feedback and stored as JSON with the rubric version.
+Rationale: Uses the existing publishable key and user sessions, with no service-role key, while keeping each educator's data isolated in the database.
+Gotcha: The migration must be run manually in the Supabase SQL Editor. Every roster gets one undeletable test student (`test.student@example.com`) the first time the roster loads. Assignments reference the live client, so editing a client changes it for existing assignments, and a client cannot be deleted while assigned. Students cannot see or complete assignments yet, so educators set statuses by hand. Automatic grading from the `grading-rubric-and-persona` branch should write to `assignment_students.scores`; stored scores ignore criteria the current rubric no longer has.
+
+---
+
+**2026-11-25 — Store and enforce educator/student roles**
+Context: The landing-page-only role let students open educator pages, and confirmation links always opened session setup.
+Decision: Signup stores `role` in Supabase `user_metadata`. Middleware keeps students on `/class-code` (403 for APIs) and sends educators away from it; the confirmation callback redirects by role. Accounts without a role are educators (`effectiveRole`); the student log in rejects them and the educator log in saves `role: "educator"`. Logging in through the other role's button shows an error and signs out.
+Rationale: Enforces separate paths without a service-role key or new database tables.
+Gotcha: `user_metadata` is editable by its owner, which is acceptable only while both roles are open to self-service signup. Move roles to `app_metadata` or a profiles table before educators can see student data. Changing an account's role currently requires the Supabase dashboard.
+
+---
+
+**2026-11-25 — Separate educator and student log-in paths**
+Context: The login screen needs distinct entry points for educators and students before classes exist.
+Decision: `/login` without a role shows "Log in as an educator" and "Log in as a student" buttons that open the same Supabase form at `/login?role=…`. `signIn` redirects educators to `/sessions/new` and students to `/class-code`, a sample authenticated page whose form never submits a code. Signup links keep the selected role.
+Rationale: Gives each audience its own path without adding role storage before the class model is designed.
+Gotcha: The role is a landing-page choice only; it is not stored on the account or enforced, so a student can still open `/sessions/new`. Email confirmation links still land on `/sessions/new` for everyone.
+
+---
 
 **2026-11-16 — Voice agent on Supabase auth, explicit sessions and custom clients**
 Context: Main added Supabase login (middleware returns 401 for `/api/*` without a user), explicit `/sessions/new` session IDs, learner-created clients and owner fields on transcripts. The Python voice agent has no user cookie and its transcript writer dropped unknown fields.

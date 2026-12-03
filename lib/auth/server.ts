@@ -1,12 +1,27 @@
 import { createClient } from "../supabase/server";
+import { effectiveRole, type LoginRole } from "./authTypes";
+
+export interface ExchangedSession {
+  role: LoginRole;
+  userId: string;
+  /** True when the link came from a password-reset request made in this browser. */
+  recovery: boolean;
+}
 
 export const auth = {
-  async exchangeCodeForSession(code: string): Promise<boolean> {
+  /** Returns the signed-in account, or null when the code is invalid. */
+  async exchangeCodeForSession(code: string): Promise<ExchangedSession | null> {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    return !error;
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error || !data.user) {
+      console.warn("[auth/callback] code exchange rejected", { code: error?.code, status: error?.status, message: error?.message });
+      return null;
+    }
+    // auth-js 2.x returns redirectType at runtime but omits it from its types.
+    const redirectType = (data as { redirectType?: unknown }).redirectType;
+    return { role: effectiveRole(data.user), userId: data.user.id, recovery: redirectType === "recovery" };
   },
-  async getUser(): Promise<{ id: string } | null> {
+  async getUser(): Promise<{ id: string; user_metadata?: Record<string, unknown> } | null> {
     const supabase = await createClient();
     // Validate with Supabase rather than trusting a user object from cookies.
     const { data, error } = await supabase.auth.getUser();

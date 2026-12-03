@@ -4,9 +4,19 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { signIn, signUp } from "@/lib/auth/supabaseAuth";
+import type { LoginRole } from "@/lib/auth/authTypes";
+import { ROLE_THEME } from "./roleTheme";
 
-export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
+export function LoginForm({
+  mode = "login",
+  role = "educator",
+}: {
+  mode?: "login" | "signup";
+  role?: LoginRole;
+}) {
   const isSignup = mode === "signup";
+  const roleQuery = `?role=${role}`;
+  const inputClass = `mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:ring-2 ${ROLE_THEME[role].input}`;
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,8 +41,8 @@ export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
 
     try {
       const result = isSignup
-        ? await signUp(credentials, window.location.origin)
-        : await signIn(credentials);
+        ? await signUp(credentials, window.location.origin, undefined, role)
+        : await signIn(credentials, role);
       form.reset();
       if (result.ok) {
         if ("redirectTo" in result) {
@@ -58,7 +68,7 @@ export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
           Check your inbox for a confirmation link. Open it in this browser to
           finish creating your account. If you already have an account, you can log in.
         </p>
-        <Link href="/login" className="inline-block text-sm font-semibold text-charcoal underline">
+        <Link href={`/login${roleQuery}`} className="inline-block text-sm font-semibold text-charcoal underline">
           Back to log in
         </Link>
       </div>
@@ -77,13 +87,20 @@ export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
           type="email"
           autoComplete="username"
           required
-          className="mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:border-sage focus:ring-2 focus:ring-sage/30"
+          className={inputClass}
         />
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-charcoal">
-          Password
-        </label>
+        <div className="flex items-baseline justify-between gap-3">
+          <label htmlFor="password" className="block text-sm font-medium text-charcoal">
+            Password
+          </label>
+          {!isSignup && (
+            <Link href={`/forgot-password${roleQuery}`} className="text-xs font-semibold text-charcoal/70 underline hover:text-charcoal">
+              Forgot password?
+            </Link>
+          )}
+        </div>
         <input
           id="password"
           name="password"
@@ -92,7 +109,7 @@ export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
           minLength={isSignup ? 8 : undefined}
           aria-describedby={isSignup ? "password-help" : undefined}
           required
-          className="mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:border-sage focus:ring-2 focus:ring-sage/30"
+          className={inputClass}
         />
         {isSignup && <p id="password-help" className="mt-1 text-xs text-charcoal/60">Use at least 8 characters.</p>}
       </div>
@@ -109,7 +126,7 @@ export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
             autoComplete="new-password"
             required
             minLength={8}
-            className="mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:border-sage focus:ring-2 focus:ring-sage/30"
+            className={inputClass}
           />
         </div>
       )}
@@ -129,7 +146,7 @@ export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
       </button>
       <p className="text-center text-sm text-charcoal/60">
         {isSignup ? "Already have an account? " : "New to Practice Room? "}
-        <Link href={isSignup ? "/login" : "/signup"} className="font-semibold text-charcoal underline">
+        <Link href={`${isSignup ? "/login" : "/signup"}${roleQuery}`} className="font-semibold text-charcoal underline">
           {isSignup ? "Log in" : "Create account"}
         </Link>
       </p>

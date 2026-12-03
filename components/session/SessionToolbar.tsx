@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { usePracticeSession } from "./PracticeSession";
 import { clearBrowserSession } from "@/lib/chat/browserSession";
+import { clearTestClient, readTestClient } from "@/lib/educator/testClient";
 import { isRecord } from "@/lib/chat/validation";
 
 function ToolbarLink({
@@ -101,7 +102,15 @@ export function SessionToolbar() {
             : "Could not end your session. Please try again.",
         );
       if (browserSession) clearBrowserSession(sessionId);
-      router.replace("/sessions/new");
+      const test = readTestClient(sessionId);
+      if (test?.savedClientId) clearTestClient(sessionId);
+      router.replace(
+        !test
+          ? "/sessions/new"
+          : test.savedClientId
+            ? "/clients"
+            : `/sessions/new?tested=${encodeURIComponent(sessionId)}`,
+      );
       router.refresh();
     } catch (error) {
       setError(

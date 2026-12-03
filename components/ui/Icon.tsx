@@ -13,7 +13,13 @@ type IconName =
   | "eraser"
   | "text"
   | "rectangle"
-  | "ellipse";
+  | "ellipse"
+  | "clipboard"
+  | "graduation"
+  | "plus"
+  | "copy"
+  | "trash"
+  | "calendar";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   settings: (
@@ -64,6 +70,32 @@ const PATHS: Record<IconName, React.ReactNode> = {
   rectangle: <rect x="4" y="5" width="16" height="14" rx="2" />,
   ellipse: <circle cx="12" cy="12" r="8" />,
   check: <path d="m5 12 4 4L19 6" />,
+  clipboard: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3h6v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1ZM9 11h6M9 15h4" />
+    </>
+  ),
+  graduation: (
+    <>
+      <path d="m2 9 10-5 10 5-10 5Z" />
+      <path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M22 9v6" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  copy: (
+    <>
+      <rect x="8" y="8" width="13" height="13" rx="2" />
+      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+    </>
+  ),
+  trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
 };
 
 export function Icon({
