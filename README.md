@@ -29,12 +29,11 @@ Development output lives in `.next-dev`; production builds use `.next`. This kee
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
 
-3. In **Authentication → Providers**, enable email/password and allow new user signups. Keep **Confirm email** enabled for real users.
-4. In **Authentication → URL Configuration**, use `http://localhost:3000` as the local Site URL and add `http://localhost:3000/auth/callback` to the allowed Redirect URLs. Add the equivalent callback URL for each deployed environment. Keep the default confirmation email template using `{{ .ConfirmationURL }}`; it confirms the email with Supabase before returning a PKCE code to the app.
-5. Visit `/login` and click **Create account**, or open `/signup`. Use a real email address and a password with at least eight characters. Confirm the email in the same browser where you signed up; the callback signs you in and opens `/sessions/new`. If confirmation is disabled in Supabase, signup signs in immediately. For a dummy test account, **Authentication → Users → Add user** with email auto-confirm remains available. Password recovery is not yet implemented.
-6. Restart `npm run dev`, visit `/login`, and log in with that account. Invalid passwords must fail; visiting `/practice` while logged out redirects to login. Logged-out API requests return 401, and users can only list/read/update their own transcripts.
-
-7. Add the same two environment variables to your deployment and rebuild. Set the Supabase Auth Site URL to your deployment URL and allow its `/auth/callback` redirect URL.
+3. In Supabase Auth, keep email/password login enabled and turn **Allow new users to sign up** off. Accounts are managed through dashboard invitations; `/signup` redirects to `/login`.
+4. Set **Authentication → URL Configuration → Site URL** to the app origin (for example `http://localhost:3000` locally or the production domain without `/login`). Keep the existing `/auth/callback` redirect URL allowed for older confirmation links.
+5. Replace **Authentication → Email Templates → Invite user** with [the invitation template](supabase/templates/invite.html). This sends an invitation to `/auth/invite`, where the learner accepts it and sets a password. Follow [the complete setup and account-management guide](docs/invite-only-accounts.md).
+6. Use **Authentication → Users → Add user → Send invitation** to invite a team-controlled test address. Complete setup, then verify that email/password login succeeds and invalid passwords fail. Logged-out API requests return 401, and users can access only their own sessions.
+7. Configure the same publishable environment variables in Vercel and deploy the new code. Supabase Auth settings and email templates must be configured separately; no SQL migration is required for invitation-only access.
 
 ### Practice sessions and account
 
@@ -46,7 +45,7 @@ On Vercel, set `PRACTICE_STORAGE=supabase` for persistent history and voice (app
 
 Local development retains the existing JSON-file store in `data/transcripts` (or `TRANSCRIPT_DIR`) for development and API tests. Set `PRACTICE_STORAGE=browser` locally to test the hosted behavior. `PRACTICE_STORAGE=file` explicitly selects file mode and requires a writable persistent directory. Browser snapshots are temporary conversation context, not authoritative research or grading records.
 
-The integration uses cookie-based browser/server clients and Next.js 15 middleware for session refresh. Missing configuration blocks access. Authentication alone needs no secret key; Supabase transcript/feedback storage uses a server-only secret key. Supabase's built-in email service has recipient restrictions and rate limits; configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before offering signup beyond test users. See [Supabase's SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client).
+The integration uses cookie-based browser/server clients and Next.js 15 middleware for session refresh. Missing configuration blocks access. Authentication alone needs no secret key; Supabase transcript/feedback storage uses a server-only secret key. Supabase's built-in email service has recipient restrictions and rate limits; configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before inviting learners beyond test users. See [Supabase's SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client).
 
 ### Database and mentor access
 
