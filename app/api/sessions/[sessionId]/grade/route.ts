@@ -14,6 +14,7 @@ import {
   isValidSessionId,
 } from "@/lib/chat/validation";
 import { gradeTranscript } from "@/lib/grading/grader";
+import { feedbackHash, readSavedFeedback, saveFeedback } from "@/lib/grading/feedbackStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,7 +53,9 @@ export async function POST(
     } else {
       transcript = await getOwnedTranscript(sessionId, user.id);
     }
-    const report = await gradeTranscript(transcript);
+    const cached = usesBrowserSessions() ? null : await readSavedFeedback(sessionId, user.id, feedbackHash(transcript));
+    const generated = cached?.report ?? await gradeTranscript(transcript);
+    const report = usesBrowserSessions() || cached ? generated : (await saveFeedback(transcript, generated)).report;
     return Response.json(
       { report },
       { headers: { "cache-control": "no-store" } },
@@ -62,6 +65,6 @@ export async function POST(
       return jsonError(404, "Transcript not found.");
     if (error instanceof LlmError) return jsonError(error.status, error.message);
     console.error("[grading] could not grade session:", error);
-    return jsonError(500, "Could not generate feedback. Please try again.");
+    return jsonError(500, "Could not generate or save feedback. Please try again.");
   }
 }

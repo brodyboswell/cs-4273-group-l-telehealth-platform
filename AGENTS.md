@@ -121,6 +121,14 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-03 — Learner session history and saved feedback**
+Context: Learners need to revisit transcripts and their original end-session feedback; the mentor will review records through Supabase while class-based roles remain deferred.
+Decision: Replace session-log placeholders with paginated owned history and read-only details/downloads. Save generated reports separately in `practice_feedback` (or a local feedback subdirectory), keyed by the exact transcript hash, with rubric/model/time provenance and the assessed entry boundary. Reuse the existing feedback body without changing the end-session dialog. Add a database completion guard so appends cannot cross the end marker on another server.
+Rationale: Reopening a log does not regenerate feedback, activity events remain separate from rendering, and learner access remains owner-only.
+Gotcha: Apply `20261203000000_saved_session_feedback.sql` after the transcript migration before deploying. Browser-only conversations and old unsaved reports cannot be recovered. Supabase project membership is broader than a log-review role; no in-app instructor/class permissions are introduced.
+
+---
+
 **2026-11-30 — Supabase transcript storage and hosted voice agent**
 Context: The team wants voice on the Vercel site, where browser storage mode has no server transcript and the Python agent ran only on a laptop, reading and writing transcript files.
 Decision: Add `PRACTICE_STORAGE=supabase`: `lib/chat/transcriptDb.ts` stores the same Transcript JSON in a `practice_transcripts` row (supabase/migrations/), with appends done atomically by the `append_practice_transcript_entry` function, using the server-only `SUPABASE_SECRET_KEY` (RLS on, no policies). The agent now reads and appends through `/api/voice/transcript` (`voice-agent/transcript_client.py`; `transcript_store.py` removed), so it can be hosted on LiveKit Cloud (`voice-agent/Dockerfile`). `LIVEKIT_AGENT_NAME` makes the token route dispatch calls to a named agent.

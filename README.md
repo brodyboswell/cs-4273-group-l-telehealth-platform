@@ -40,19 +40,19 @@ Development output lives in `.next-dev`; production builds use `.next`. This kee
 
 After login, optionally name your session and choose **Start practice session**. The app opens a distinct `/practice/<sessionId>` URL and keeps the same conversation while you move between activities.
 
-The **Account** menu provides **Session logs** (a “Coming soon” placeholder) and **Sign out**. The toolbar's **End session** returns to setup while keeping you signed in. Saved history and transcript downloads are deferred until database persistence is implemented.
+The **Account** menu provides **Session logs** and **Sign out**. Learners can browse their own sessions, read conversations and saved feedback, and download transcripts. The existing end-session feedback dialog saves its report in server storage modes; finishing returns to setup while keeping you signed in. See [session history setup and mentor review](docs/session-logs.md).
 
-On Vercel, sessions automatically use browser mode: the active conversation stays in `sessionStorage` for the current tab, including across refreshes. No transcript files or database tables are required. Closing the tab clears that temporary conversation; opening a session URL in another tab does not restore it. Activity canvases and game state are still local to their components.
+On Vercel, set `PRACTICE_STORAGE=supabase` for persistent history and voice (apply both migrations in `supabase/migrations` and configure the server-only `SUPABASE_SECRET_KEY`). Without a storage setting, Vercel uses browser mode: the active conversation stays in `sessionStorage` for the current tab, including across refreshes. No transcript files or database tables are required. Closing the tab clears that temporary conversation; opening a session URL in another tab does not restore it. Activity canvases and game state are still local to their components.
 
 Local development retains the existing JSON-file store in `data/transcripts` (or `TRANSCRIPT_DIR`) for development and API tests. Set `PRACTICE_STORAGE=browser` locally to test the hosted behavior. `PRACTICE_STORAGE=file` explicitly selects file mode and requires a writable persistent directory. Browser snapshots are temporary conversation context, not authoritative research or grading records.
 
-The integration uses cookie-based browser/server clients and Next.js 15 middleware for session refresh. Missing configuration blocks access. No secret or service-role key is required. Supabase's built-in email service has recipient restrictions and rate limits; configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before offering signup beyond test users. See [Supabase's SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client).
+The integration uses cookie-based browser/server clients and Next.js 15 middleware for session refresh. Missing configuration blocks access. Authentication alone needs no secret key; Supabase transcript/feedback storage uses a server-only secret key. Supabase's built-in email service has recipient restrictions and rate limits; configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before offering signup beyond test users. See [Supabase's SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client).
 
-### Database later
+### Database and mentor access
 
-Use `createClient` from `lib/supabase/client.ts` in browser components or `lib/supabase/server.ts` in server code for future Postgres queries. Before storing data, create versioned SQL migrations, enable Row Level Security on every exposed table, and write policies that compare `auth.uid()` with an `owner_id` referencing `auth.users(id)`. Generate database TypeScript types after the schema exists. Do not use editable user metadata to grant instructor/admin permissions.
+Supabase storage uses `practice_transcripts` for conversations and `practice_feedback` for saved rubric reports. Both have RLS enabled and no browser access policies. Server code uses `lib/supabase/admin.ts`; application pages and APIs enforce learner ownership before reading private records. The mentor reviews logs through approved Supabase project access for now. Instructor dashboards, class membership, and in-app cross-learner permissions are deferred.
 
-Database-backed session logs remain future work. Local file-mode transcripts record the authenticated user's ID; older ownerless logs remain inaccessible through the API. Browser-mode conversations are not uploaded to a database or saved as session logs. Future persistence must restore server-authoritative history before adding grading or audit features.
+Local file-mode transcripts remain supported; legacy ownerless logs cannot be claimed through the app. Browser-only conversations are temporary and cannot be recovered into session history. Do not use editable user metadata to grant future instructor/admin permissions.
 
 ## Current features
 
@@ -60,7 +60,7 @@ Database-backed session logs remain future work. Local file-mode transcripts rec
 - **Whiteboard:** Draw, erase, move objects, write text, and create shapes with labeled tools, ink colors, line sizes, undo, and redo. Excalidraw loads only in the browser.
 - **Feelings:** Select one of twelve feelings or draw over the board. Drawings have ink colors, undo, and clear controls.
 - **Chess:** Two players on the same device can click or drag pieces to legal destinations. Includes promotion, game-over detection, move history, undo, and reset.
-- **Chat:** Talk to Jacob using an offline mock or a configured Anthropic/OpenAI provider. Hosted conversations stay in the current browser tab; local file mode retains ordered transcripts for development. Saved logs and transcript downloads are coming later.
+- **Chat:** Talk to Jacob using an offline mock or a configured Anthropic/OpenAI provider. Supabase and local file modes retain ordered transcripts, session history, downloads, and generated feedback. Browser mode keeps temporary conversations in the current tab.
 
 Feelings drawings, whiteboard scenes, and chess games are local activity state and reset when leaving their routes. Room positions persist while the shared session shell stays mounted. Settings, snapshot, and remote client control are prototype UI placeholders. End session returns to setup; sign-out is available in Account.
 
@@ -92,7 +92,7 @@ Next.js 15 App Router, React 19, TypeScript, Tailwind CSS, Excalidraw, and chess
 | `components/activities/` | Room, feelings, whiteboard, and chess UI |
 | `components/session/` | Shared header, participants, and toolbar |
 | `components/chat/` | Chat interface |
-| `lib/chat/` | Persona, provider requests, validation, and file-backed transcripts |
+| `lib/chat/` | Persona, provider requests, validation, and transcript storage |
 | `tests/` | Application regression tests |
 | `unit-tests/` | Original cross-stack exercises |
 | `public/` | Participant avatars and room artwork |
@@ -107,6 +107,6 @@ The current chat uses a placeholder persona and unconstrained LLM replies, not t
 ## Planned work
 
 - Research-approved scenarios and a deterministic dialogue tree.
-- Persistent transcript storage in Supabase Postgres.
+- Instructor dashboard and class-based access to saved session logs.
 - Ordered activity logs and replay, separate from the canvas renderer.
-- Remote collaboration and rubric-based feedback.
+- Remote collaboration and research review of rubric-based feedback.

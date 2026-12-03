@@ -13,6 +13,7 @@ import {
   getOwnedTranscript,
   listTranscripts,
   readTranscript,
+  SessionEndedError,
 } from "../lib/chat/transcriptStore";
 import { usesBrowserSessions } from "../lib/chat/storageMode";
 import type { Transcript, TranscriptEntry } from "../lib/chat/types";
@@ -35,6 +36,10 @@ function memoryDatabase(): TranscriptDatabase & { rows: Map<string, Transcript> 
     async append(sessionId: string, entry: TranscriptEntry, endedAt?: string) {
       const row = rows.get(sessionId);
       if (!row) throw new Error("not found");
+      if (row.endedAt) {
+        if (endedAt) return copy(row);
+        throw new SessionEndedError("Practice session has ended.");
+      }
       row.entries.push({ ...copy(entry), seq: row.entries.length + 1 });
       row.updatedAt = entry.timestamp;
       if (endedAt && !row.endedAt) row.endedAt = endedAt;
@@ -117,6 +122,20 @@ describe("Supabase transcript storage", () => {
     const listed = await listTranscripts("owner-c");
     assert.deepEqual(listed.map((row) => row.sessionId), ["db-end-1"]);
     assert.deepEqual(await listTranscripts(), []);
+  });
+
+  it("rejects stale writers after completion and keeps cross-instance End retries idempotent", async () => {
+    const transcript = await getOrCreateTranscript("db-close-race", DEFAULT_PERSONA, "close-owner");
+    const staleVoice = structuredClone(transcript);
+    const staleEnd = structuredClone(transcript);
+    const ended = await endPracticeSession(transcript.sessionId, "close-owner");
+    await assert.rejects(appendEntry(staleVoice, "learner", "Late speech"), SessionEndedError);
+    staleEnd.endedAt = new Date().toISOString();
+    await appendEntry(staleEnd, "system", "Practice session ended.");
+    const stored = (await readTranscript(transcript.sessionId))!;
+    assert.equal(stored.endedAt, ended.endedAt);
+    assert.equal(stored.entries.filter(entry => entry.text === "Practice session ended.").length, 1);
+    assert.equal(stored.entries.some(entry => entry.text === "Late speech"), false);
   });
 
   it("lets the voice agent record a tool action in database mode", async () => {

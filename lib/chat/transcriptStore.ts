@@ -303,6 +303,7 @@ export function toChatHistory(t: Transcript): ChatTurn[] {
 
 export async function listTranscripts(
   ownerId?: string,
+  pagination?: { offset: number; limit: number },
 ): Promise<
   Array<
     Pick<
@@ -319,7 +320,7 @@ export async function listTranscripts(
   if (usesBrowserSessions()) return [];
   if (usesDatabaseSessions()) {
     if (ownerId === undefined) return [];
-    const rows = await transcriptDatabase().listOwned(ownerId);
+    const rows = await transcriptDatabase().listOwned(ownerId, pagination);
     return rows
       .filter(
         (data): data is Transcript =>
@@ -379,7 +380,8 @@ export async function listTranscripts(
         });
     }
   }
-  return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.sessionId.localeCompare(a.sessionId));
+  return pagination ? rows.slice(pagination.offset, pagination.offset + pagination.limit) : rows;
 }
 
 const SPEAKER_LABEL: Record<Speaker, (t: Transcript) => string> = {
