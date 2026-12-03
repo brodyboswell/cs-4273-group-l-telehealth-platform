@@ -1,8 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "../supabase/server";
 import { hasAccountApproval } from "./approval";
+import { isAdministrator } from "./adminAccess";
 
 export const auth = {
+  async getAdminUser(client?: SupabaseClient): Promise<{ id: string; email?: string } | null> {
+    const supabase = client ?? await createClient();
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user || !isAdministrator(data.user)) return null;
+    return await hasAccountApproval(supabase, data.user.id) ? data.user : null;
+  },
   async verifyInvitation(tokenHash: string, client?: SupabaseClient): Promise<boolean> {
     const supabase = client ?? await createClient();
     const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "invite" });

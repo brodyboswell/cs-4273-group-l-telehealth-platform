@@ -6,9 +6,10 @@ The mentor shares one reusable link:
 
 Students register with their email and password, then see **Awaiting mentor
 approval**. They cannot start practice sessions, use text/voice APIs, or view
-session logs until approved. The mentor approves accounts in Supabase's Table
-Editor. No SMTP, custom domain, email template, invitation script, or in-app
-administrator dashboard is needed for this workflow.
+session logs until approved. The restricted administrative account can approve users in
+the app; approved Supabase project members can also use the Table Editor. No SMTP,
+custom domain, email template, or invitation script is needed for registration.
+See [administration](admin-dashboard.md) for dashboard setup.
 
 ## Deployment setup (developer, once)
 
@@ -39,6 +40,10 @@ approval. A missing/unavailable approval table blocks access; it never defaults
 to allowing a user in.
 
 ## Mentor instructions
+
+If you are using the configured administrative account, **Account → Administration**
+provides pending approvals and session review. The Supabase instructions below remain
+available to project administrators.
 
 ### Share registration
 
@@ -93,5 +98,5 @@ Legacy per-user invitations and password setup remain supported, but newly invit
 users also need approval. The older local invitation helper is optional developer
 tooling; it is not needed for the mentor's shared-link workflow.
 
-Classes, instructor roles, notifications, approval dashboards, and full user
-administration are deferred. Mentor access continues through Supabase.
+Classes, additional instructor roles, notifications, and full user administration
+are deferred. The restricted dashboard supports approval and session review.

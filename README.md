@@ -35,6 +35,14 @@ Development output lives in `.next-dev`; production builds use `.next`. This kee
 6. Students select **Check approval** or log in again after approval. Practice pages, session logs, and authenticated APIs require approval as well as login. Test with a new account before inviting students.
 7. Keep the existing Supabase environment variables in Vercel. Deploy after applying the migration. Follow [the mentor approval guide](docs/mentor-approval.md) for complete setup, security boundaries, and mentor instructions.
 
+### Administrative dashboard
+
+The configured `devacc@example.com` account can use **Account → Administration**
+to approve registrations and review learner sessions/feedback. Access checks both
+its fixed Supabase User UID and email on the server; no password is stored in code.
+Apply `20261203020000_admin_account_approval.sql` after the account-approval
+migration before deploying. See [dashboard setup and permissions](docs/admin-dashboard.md).
+
 ### Practice sessions and account
 
 After login, optionally name your session and choose **Start practice session**. The app opens a distinct `/practice/<sessionId>` URL and keeps the same conversation while you move between activities.
@@ -51,7 +59,7 @@ The integration uses cookie-based browser/server clients and Next.js 15 middlewa
 
 ### Database and mentor access
 
-Supabase storage uses `practice_transcripts` for conversations and `practice_feedback` for saved rubric reports. Both have RLS enabled and no browser access policies. Server code uses `lib/supabase/admin.ts`; application pages and APIs enforce learner ownership before reading private records. The mentor reviews logs through approved Supabase project access for now. Instructor dashboards, class membership, and in-app cross-learner permissions are deferred.
+Supabase storage uses `practice_transcripts` for conversations and `practice_feedback` for saved rubric reports. Both have RLS enabled and no browser access policies. Server code uses `lib/supabase/admin.ts`; application pages and APIs enforce learner ownership before reading private records. The configured administrator can review logs in the app; approved Supabase project members can also review them in the dashboard. The restricted administrative dashboard supports approvals and session review; class membership and additional instructor roles are deferred.
 
 Local file-mode transcripts remain supported; legacy ownerless logs cannot be claimed through the app. Browser-only conversations are temporary and cannot be recovered into session history. Do not use editable user metadata to grant future instructor/admin permissions.
 
@@ -108,6 +116,6 @@ The current chat uses a placeholder persona and unconstrained LLM replies, not t
 ## Planned work
 
 - Research-approved scenarios and a deterministic dialogue tree.
-- Instructor dashboard and class-based access to saved session logs.
+- Class membership and additional instructor roles for session review.
 - Ordered activity logs and replay, separate from the canvas renderer.
 - Remote collaboration and research review of rubric-based feedback.

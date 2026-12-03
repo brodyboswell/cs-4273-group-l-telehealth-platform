@@ -19,6 +19,7 @@ migration workflow, before deploying this feature:
 1. `supabase/migrations/20261130000000_practice_transcripts.sql` (existing transcript store).
 2. `supabase/migrations/20261203000000_saved_session_feedback.sql` (saved reports and completion guard).
 3. `supabase/migrations/20261203010000_mentor_account_approval.sql` (approval gate for application access).
+4. `supabase/migrations/20261203020000_admin_account_approval.sql` (restricted dashboard approval updates).
 
 Configure Vercel Production with `PRACTICE_STORAGE=supabase`,
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and the server-only
@@ -52,8 +53,9 @@ server instances.
 
 ## Mentor review through Supabase
 
-There is no instructor dashboard, class membership, or cross-learner API access in
-this release. The mentor can review records through their own approved Supabase
+A restricted [administrative dashboard](admin-dashboard.md) now provides approval
+and cross-learner session review for its configured account. Classes and additional
+instructor roles remain deferred. The mentor can review records through their own approved Supabase
 project access. Project access is broader than a learner-history permission;
 assign it deliberately rather than sharing an account or an API key.
 
