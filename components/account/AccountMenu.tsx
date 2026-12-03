@@ -74,7 +74,7 @@ export function AccountMenu() {
         </Link>
         <Link
           href="/sessions"
-          aria-current={pathname === "/sessions" ? "page" : undefined}
+          aria-current={pathname === "/sessions" || (pathname.startsWith("/sessions/") && pathname !== "/sessions/new") ? "page" : undefined}
           className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15"
         >
           Session logs
