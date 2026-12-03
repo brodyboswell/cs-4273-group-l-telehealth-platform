@@ -15,6 +15,7 @@ import {
   type VirtualClient,
 } from "@/lib/chat/clientProfile";
 import { PracticeSessionProvider } from "./PracticeSession";
+import { ClientOpeningProvider } from "./ClientOpening";
 import { RoomStateProvider } from "./RoomState";
 
 const ACTIVITY_ROUTES = new Set([
@@ -142,8 +143,9 @@ function ActiveSessionShell({
       session={{ sessionId, name, userId, browserSession, client }}
     >
       <ActivityBridgeProvider>
-        <RoomStateProvider>
-          <div className="relative flex h-dvh flex-col overflow-hidden bg-cream">
+        <ClientOpeningProvider key={sessionId} sessionId={sessionId}>
+          <RoomStateProvider>
+            <div className="relative flex h-dvh flex-col overflow-hidden bg-cream">
             <SessionHeader />
             <div className="session-room-body relative flex min-h-0 flex-1">
               <FaceCams darkRail={activityPage} />
@@ -237,8 +239,9 @@ function ActiveSessionShell({
               </aside>
             </div>
             <SessionToolbar />
-          </div>
-        </RoomStateProvider>
+            </div>
+          </RoomStateProvider>
+        </ClientOpeningProvider>
       </ActivityBridgeProvider>
     </PracticeSessionProvider>
   );

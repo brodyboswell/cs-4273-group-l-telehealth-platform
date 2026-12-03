@@ -1,5 +1,6 @@
 import {
   defineActivity,
+  parseOpeningFollowUpTurnEvent,
   type ActivityDefinition,
 } from "./types";
 import {
@@ -73,6 +74,13 @@ const definition: ActivityDefinition<FeelingsState> = {
       parseInput: parseSelectMoodInput,
     },
   ],
+  openingFollowUp: {
+    toolName: "select_mood",
+    instructions:
+      "You successfully opened the feelings chart. Use select_mood once to show the feeling that best fits your case and the conversation so far, with a short first-person rationale. This is a separate follow-up to your opening request.",
+  },
+  parseTurnEvent: (value, requestId) =>
+    parseOpeningFollowUpTurnEvent(value, requestId, "feelings", "feelings chart"),
 };
 
 export const feelingsActivity = defineActivity(definition);

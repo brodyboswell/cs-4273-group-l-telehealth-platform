@@ -1,5 +1,6 @@
 import type {
   ActivityAction,
+  ActivityOpeningFollowUp,
   ActivitySnapshot,
   ActivityTurnEvent,
   ActivityTool,
@@ -13,6 +14,7 @@ export interface ResolvedActivity {
   description: string;
   tools: readonly ActivityTool[];
   requiredToolName?: string;
+  openingFollowUp?: ActivityOpeningFollowUp;
 }
 
 export function buildActivityContext(activity: ResolvedActivity): string {
@@ -28,6 +30,8 @@ export function buildAvailabilityMessage(activity: ResolvedActivity): string {
 }
 
 export interface ActivityRegistry {
+  listActivities(): Array<{ activityId: string; label: string }>;
+  getOpeningFollowUp(activityId: string): ActivityOpeningFollowUp | undefined;
   resolve(snapshot: unknown): ResolvedActivity;
   validateAction(
     activityId: string,
@@ -80,10 +84,24 @@ export function createActivityRegistry(
       toolNames.add(tool.name);
     }
 
+    if (
+      definition.openingFollowUp &&
+      (!definition.openingFollowUp.toolName.trim() ||
+        !definition.openingFollowUp.instructions.trim() ||
+        !toolNames.has(definition.openingFollowUp.toolName))
+    )
+      throw new ActivityRegistryError(
+        `Activity "${definition.id}" has an invalid client-opening follow-up.`,
+      );
+
     byId.set(definition.id, definition);
   }
 
   return {
+    listActivities: () =>
+      definitions.map(({ id, label }) => ({ activityId: id, label })),
+    getOpeningFollowUp: (activityId) =>
+      byId.get(activityId)?.openingFollowUp,
     resolve(snapshot: unknown): ResolvedActivity {
       if (!isActivitySnapshot(snapshot))
         throw new ActivityRegistryError("Activity context is invalid.");
@@ -118,6 +136,7 @@ export function createActivityRegistry(
           description,
           tools,
           requiredToolName,
+          openingFollowUp: definition.openingFollowUp,
         };
       } catch (error) {
         const detail =

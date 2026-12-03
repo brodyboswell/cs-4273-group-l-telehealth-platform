@@ -21,9 +21,10 @@ interface ActivityRegistration extends ActivityActionTarget {
 
 interface ActivityBridgeController {
   register(registration: ActivityRegistration): () => void;
+  subscribeReadiness(listener: () => void): () => void;
   registerTurnRequester(requester: ActivityTurnRequester): () => void;
   capture(): ActivityBridgeCapture;
-  requestTurn(request: ActivityTurnTrigger): Promise<void>;
+  requestTurn(request: ActivityTurnTrigger): Promise<ActivityTurnReply | void>;
 }
 
 export interface ActivityBridgeCapture {
@@ -33,8 +34,9 @@ export interface ActivityBridgeCapture {
 
 export interface ActivityBridge {
   capture(): ActivityBridgeCapture;
+  subscribeReadiness(listener: () => void): () => void;
   registerTurnRequester(requester: ActivityTurnRequester): () => void;
-  requestTurn(request: ActivityTurnTrigger): Promise<void>;
+  requestTurn(request: ActivityTurnTrigger): Promise<ActivityTurnReply | void>;
 }
 
 export interface ActivityTurnTrigger {
@@ -47,20 +49,37 @@ export interface ActivityTurnDispatchRequest extends ActivityTurnTrigger {
   dispatch(actions: readonly ActivityAction[]): void;
 }
 
+export interface ActivityTurnReply {
+  text: string;
+  actions: readonly ActivityAction[];
+}
+
 export type ActivityTurnRequester = (
   request: ActivityTurnDispatchRequest,
-) => Promise<void>;
+) => Promise<ActivityTurnReply | void>;
 
 const ActivityBridgeContext = createContext<ActivityBridgeController | null>(null);
 
 export function ActivityBridgeProvider({ children }: { children: ReactNode }) {
   const active = useRef<ActivityRegistration | null>(null);
   const turnRequester = useRef<ActivityTurnRequester | null>(null);
+  const readinessListeners = useRef(new Set<() => void>());
+
+  const subscribeReadiness = useCallback((listener: () => void) => {
+    readinessListeners.current.add(listener);
+    return () => {
+      readinessListeners.current.delete(listener);
+    };
+  }, []);
 
   const register = useCallback((registration: ActivityRegistration) => {
     active.current = registration;
+    readinessListeners.current.forEach((listener) => listener());
     return () => {
-      if (active.current === registration) active.current = null;
+      if (active.current === registration) {
+        active.current = null;
+        readinessListeners.current.forEach((listener) => listener());
+      }
     };
   }, []);
 
@@ -86,7 +105,7 @@ export function ActivityBridgeProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const requestTurn = useCallback(async (request: ActivityTurnTrigger) => {
+  const requestTurn = useCallback((request: ActivityTurnTrigger) => {
     const registration = active.current;
     const requester = turnRequester.current;
     if (!registration)
@@ -94,7 +113,7 @@ export function ActivityBridgeProvider({ children }: { children: ReactNode }) {
     if (!requester)
       throw new Error("The session chat is not ready to request a client turn.");
 
-    await requester({
+    return requester({
       ...request,
       snapshot: {
         activityId: registration.activityId,
@@ -107,8 +126,14 @@ export function ActivityBridgeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const controller = useMemo(
-    () => ({ register, registerTurnRequester, capture, requestTurn }),
-    [capture, register, registerTurnRequester, requestTurn],
+    () => ({
+      register,
+      subscribeReadiness,
+      registerTurnRequester,
+      capture,
+      requestTurn,
+    }),
+    [capture, register, registerTurnRequester, requestTurn, subscribeReadiness],
   );
 
   return (
@@ -145,11 +170,11 @@ export function useActivityTools(
 }
 
 export function useActivityBridge(): ActivityBridge {
-  const { capture, registerTurnRequester, requestTurn } =
+  const { capture, subscribeReadiness, registerTurnRequester, requestTurn } =
     useActivityBridgeController();
   return useMemo(
-    () => ({ capture, registerTurnRequester, requestTurn }),
-    [capture, registerTurnRequester, requestTurn],
+    () => ({ capture, subscribeReadiness, registerTurnRequester, requestTurn }),
+    [capture, registerTurnRequester, requestTurn, subscribeReadiness],
   );
 }
 

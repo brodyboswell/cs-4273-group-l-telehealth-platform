@@ -13,6 +13,7 @@ import type {
   ActivityTurnEvent,
 } from "@/lib/activities/types";
 import type { VirtualClient } from "./clientProfile";
+import type { OpeningCommand, PlatformEvent } from "@/lib/activities/opening";
 
 export type Speaker = "learner" | "virtual_client" | "system" | "activity";
 
@@ -37,6 +38,10 @@ export interface TranscriptEntry {
   activityEvent?: ActivityTurnEvent;
   /** Idempotency key for the virtual-client reply to an activity turn. */
   activityTurnId?: string;
+  /** The virtual client's validated request to open an activity. */
+  openingRequest?: OpeningCommand;
+  /** A browser-confirmed client control or opening outcome. */
+  platformEvent?: PlatformEvent;
 }
 
 export interface Transcript {
@@ -66,6 +71,12 @@ export interface ChatMessageRequestBody {
   transcript?: Transcript;
   message: string;
   activity?: ActivitySnapshot;
+  opening?: {
+    enabled: boolean;
+    eligible: boolean;
+    currentActivityId: string | null;
+  };
+  events?: PlatformEvent[];
 }
 
 export interface ActivityTurnRequestBody {
@@ -76,19 +87,37 @@ export interface ActivityTurnRequestBody {
     requestId: string;
     event: unknown;
   };
+  events?: PlatformEvent[];
 }
 
-export type ChatRequestBody = ChatMessageRequestBody | ActivityTurnRequestBody;
+export interface PlatformEventsRequestBody {
+  sessionId: string;
+  transcript?: Transcript;
+  events: PlatformEvent[];
+}
+
+export type ChatRequestBody =
+  | ChatMessageRequestBody
+  | ActivityTurnRequestBody
+  | PlatformEventsRequestBody;
 
 /** Successful response of POST /api/chat */
 export interface ChatResponseBody {
   reply: TranscriptEntry;
   learnerEntry: TranscriptEntry;
   transcript: Transcript;
+  opening?: OpeningCommand;
+  acknowledgedEventIds?: string[];
 }
 
 export interface ActivityTurnResponseBody {
   activityEvent: TranscriptEntry;
   reply: TranscriptEntry;
   transcript: Transcript;
+  acknowledgedEventIds?: string[];
+}
+
+export interface PlatformEventsResponseBody {
+  transcript: Transcript;
+  acknowledgedEventIds: string[];
 }
