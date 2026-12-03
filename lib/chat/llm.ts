@@ -173,6 +173,11 @@ async function callAnthropic(
   const maxOutputTokens =
     options.maxOutputTokens ??
     (tools.length > 0 ? MAX_TOOL_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS);
+  const toolChoice = requiredToolName
+    ? supportsForcedAnthropicToolChoice(model)
+      ? { type: "tool" as const, name: requiredToolName }
+      : { type: "auto" as const, disable_parallel_tool_use: true }
+    : undefined;
   const data = await postJson(
     "https://api.anthropic.com/v1/messages",
     { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
@@ -193,9 +198,7 @@ async function callAnthropic(
             })),
           }
         : {}),
-      ...(requiredToolName
-        ? { tool_choice: { type: "tool", name: requiredToolName } }
-        : {}),
+      ...(toolChoice ? { tool_choice: toolChoice } : {}),
     },
   );
   const content = Array.isArray(data.content) ? data.content : [];
@@ -225,6 +228,15 @@ async function callAnthropic(
     model: `anthropic:${typeof data.model === "string" ? data.model : model}`,
     toolCalls,
   };
+}
+
+function supportsForcedAnthropicToolChoice(model: string): boolean {
+  const normalizedModel = model.trim().toLowerCase();
+  // These model families reject `tool_choice` values that force tool use.
+  return ![
+    /^claude-(?:fable|mythos)-5-[12](?:-|$)/,
+    /^claude-(?:opus|sonnet)-5-5(?:-|$)/,
+  ].some((pattern) => pattern.test(normalizedModel));
 }
 
 async function callOpenAI(
