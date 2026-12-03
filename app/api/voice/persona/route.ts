@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (!isVoiceAgentRequest(request))
     return jsonError(401, "Voice agent credentials are missing or invalid.");
   if (usesBrowserSessions())
-    return jsonError(503, "Voice sessions need file transcript storage.");
+    return jsonError(503, "Voice sessions need server transcript storage.");
 
   const sessionId = new URL(request.url).searchParams.get("sessionId");
   if (!isValidSessionId(sessionId))

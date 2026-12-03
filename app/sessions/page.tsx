@@ -1,42 +1,68 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Icon } from "@/components/ui/Icon";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth/server";
+import { usesBrowserSessions } from "@/lib/chat/storageMode";
+import { listTranscripts } from "@/lib/chat/transcriptStore";
+import { SessionDate, SessionStatus } from "@/components/session/SessionLog";
 
 export const metadata: Metadata = { title: "Session logs · Practice Room" };
+const PAGE_SIZE = 20;
 
-export default function SessionLogsPage() {
+export default async function SessionLogsPage({ searchParams }: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const user = await auth.getUser();
+  if (!user) redirect("/login");
+  const { page: input } = await searchParams;
+  const page = input && /^\d{1,6}$/.test(input) ? Math.max(1, Number(input)) : 1;
+  const browserOnly = usesBrowserSessions();
+  const sessions = await listTranscripts(user.id, { offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1 });
+  const hasNext = sessions.length > PAGE_SIZE;
+
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-8 sm:py-16">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-charcoal/60">
-        Your practice
-      </p>
-      <h1 className="text-3xl font-semibold tracking-tight">Session logs</h1>
-      <section className="mt-8 rounded-panel border border-charcoal/15 bg-white px-6 py-12 text-center sm:px-12">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-sage/15">
-          <Icon name="chat" className="h-6 w-6 text-charcoal" />
-        </span>
-        <p className="mt-5 text-xs font-semibold uppercase tracking-widest text-charcoal/60">
-          Coming soon
-        </p>
-        <h2 className="mt-2 text-xl font-semibold">
-          A place to revisit your practice
-        </h2>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-charcoal/70">
-          Saved session history and transcript downloads will be available here
-          in a future update.
-        </p>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-charcoal/70">
-          For now, you can start a session and practice with Jacob. Hosted
-          conversations are kept in the current browser tab, so keep it open
-          while you practice.
-        </p>
-        <Link
-          href="/sessions/new"
-          className="mt-7 inline-flex items-center gap-2 rounded-panel bg-charcoal px-5 py-3 text-sm font-semibold text-cream hover:bg-charcoal/90"
-        >
-          Start a practice session <span aria-hidden="true">→</span>
-        </Link>
-      </section>
+    <main className="mx-auto max-w-4xl px-4 py-10 sm:px-8 sm:py-16">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-charcoal/60">Your practice</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Session logs</h1>
+        <Link href="/sessions/new" className="rounded-panel bg-charcoal px-4 py-2.5 text-sm font-semibold text-cream hover:bg-charcoal/90">Start a session</Link>
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-charcoal/70">Revisit your conversations and saved feedback. Only sessions belonging to your account appear here.</p>
+      {browserOnly ? (
+        <section className="mt-8 rounded-panel border border-charcoal/15 bg-white p-8">
+          <h2 className="text-lg font-semibold">History is unavailable in this environment</h2>
+          <p className="mt-2 text-sm text-charcoal/70">This environment keeps conversations only in the current browser tab. They are not saved to your account.</p>
+        </section>
+      ) : sessions.length === 0 ? (
+        <section className="mt-8 rounded-panel border border-charcoal/15 bg-white p-8">
+          <h2 className="text-lg font-semibold">{page === 1 ? "No saved sessions yet" : "No sessions on this page"}</h2>
+          <p className="mt-2 text-sm text-charcoal/70">{page === 1 ? "Your sessions will appear here once you start practicing. Conversations from older browser-only sessions cannot be recovered." : "Return to the first page to see your most recent sessions."}</p>
+          {page > 1 && <Link href="/sessions" className="mt-4 inline-block text-sm underline">Most recent sessions</Link>}
+        </section>
+      ) : (
+        <ul className="mt-8 space-y-3" aria-label="Saved sessions">
+          {sessions.slice(0, PAGE_SIZE).map(session => (
+            <li key={session.sessionId}>
+              <Link href={`/sessions/${session.sessionId}`} className="block rounded-panel border border-charcoal/15 bg-white p-5 transition-colors hover:border-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-semibold">{session.name || `Practice with ${session.personaName}`}</h2>
+                  <SessionStatus endedAt={session.endedAt} />
+                </div>
+                <p className="mt-1 text-sm text-charcoal/70">Virtual client: {session.personaName}</p>
+                <p className="mt-3 text-xs text-charcoal/60">Started <SessionDate value={session.createdAt} /></p>
+                <p className="mt-2 text-sm font-medium">View session <span aria-hidden="true">→</span></p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!browserOnly && (page > 1 || hasNext) && (
+        <nav aria-label="Session history pages" className="mt-6 flex items-center justify-between gap-4 text-sm">
+          <span>{page > 1 && <Link href={`/sessions?page=${page - 1}`} className="underline">Newer sessions</Link>}</span>
+          <span>Page {page}</span>
+          <span>{hasNext && <Link href={`/sessions?page=${page + 1}`} className="underline">Older sessions</Link>}</span>
+        </nav>
+      )}
     </main>
   );
 }

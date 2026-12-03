@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth, type ExchangedSession } from "@/lib/auth/server";
-import { LOGIN_DESTINATIONS } from "@/lib/auth/authTypes";
 import { RECOVERY_COOKIE, RECOVERY_COOKIE_MAX_AGE_SECONDS } from "@/lib/auth/recovery";
 
 export async function GET(request: NextRequest) {
@@ -29,7 +28,8 @@ export async function GET(request: NextRequest) {
     ? `/login?confirmation=${linkError === "otp_expired" ? "expired" : "failed"}`
     : session.recovery
       ? "/reset-password"
-      : LOGIN_DESTINATIONS[session.role];
+      // The pending page forwards approved accounts to their role's home.
+      : "/account/pending";
   const response = NextResponse.redirect(new URL(destination, request.nextUrl.origin));
   if (session?.recovery) {
     response.cookies.set(RECOVERY_COOKIE, session.userId, {

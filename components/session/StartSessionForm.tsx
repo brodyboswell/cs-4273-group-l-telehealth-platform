@@ -44,11 +44,11 @@ import {
 import type { SavedClient } from "@/lib/educator/validation";
 
 const INPUT_CLASS =
-  "mt-2 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-3 text-sm outline-none placeholder:text-charcoal/45 focus:border-sage focus:ring-2 focus:ring-sage/30 disabled:opacity-60 aria-[invalid=true]:border-terracotta";
+  "mt-1.5 min-h-11 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-base outline-none sm:text-sm placeholder:text-charcoal/45 focus:border-sage focus:ring-2 focus:ring-sage/30 disabled:opacity-60 aria-[invalid=true]:border-terracotta";
 const PRIMARY_BUTTON_CLASS =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-panel bg-charcoal px-4 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:cursor-wait disabled:opacity-70";
+  "flex min-h-11 w-full items-center justify-center gap-2 rounded-panel bg-charcoal px-4 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:cursor-wait disabled:opacity-70";
 const SECONDARY_BUTTON_CLASS =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-panel border border-charcoal/20 bg-white px-4 py-3 text-sm font-semibold text-charcoal transition hover:bg-sage/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:opacity-60";
+  "flex min-h-11 w-full items-center justify-center gap-2 rounded-panel border border-charcoal/20 bg-white px-4 py-3 text-sm font-semibold text-charcoal transition hover:bg-sage/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:opacity-60";
 
 export function draftFromClient(client: VirtualClient): ClientProfileDraft {
   return {
@@ -144,31 +144,31 @@ export function StartSessionForm({
     stage.kind === "test" ? (stage.client.avatar ?? randomAvatar) : null;
 
   return (
-    <main className="mx-auto grid max-w-5xl items-center gap-8 px-4 py-10 sm:px-8 sm:py-16 lg:grid-cols-[0.9fr_1.1fr] lg:gap-12">
-      <section className="min-w-0">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-charcoal/60">
+    <main className="mx-auto grid w-full max-w-6xl items-stretch gap-6 px-4 py-6 sm:px-6 lg:grid-cols-2 lg:gap-8 lg:py-8">
+      <section className="flex min-w-0 flex-col lg:rounded-panel lg:border lg:border-charcoal/15 lg:bg-white lg:p-6">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-charcoal/60">
           Educator workspace
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="max-w-md text-3xl font-semibold tracking-tight sm:text-4xl lg:text-3xl">
           Create a practice session
         </h1>
-        <p className="mt-4 max-w-sm text-base leading-relaxed text-charcoal/70">
+        <p className="mt-3 max-w-md text-sm leading-relaxed text-charcoal/70">
           Build a virtual client and scenario, test it by playing the clinician
           yourself, then save it to My Clients to assign to students.
         </p>
-        <div className="relative mt-7 hidden aspect-[4/3] overflow-hidden rounded-panel border border-charcoal/10 bg-[#eae5da] lg:block">
+        <div className="relative mt-5 hidden min-h-64 flex-1 overflow-hidden rounded-panel border border-charcoal/10 bg-[#eae5da] lg:block">
           <Image
             src="/room-background.png"
             alt="The illustrated practice room with a sofa, bookshelf, and sunlit window"
             fill
-            sizes="420px"
+            sizes="(min-width: 1152px) 500px, (min-width: 1024px) 45vw, 1px"
             className="object-cover"
             priority
           />
         </div>
         <Link
           href="/clients"
-          className="mt-6 inline-flex items-center gap-2 text-sm font-medium underline decoration-charcoal/30 underline-offset-4 hover:decoration-charcoal"
+          className="mt-5 inline-flex items-center gap-2 text-sm font-medium underline decoration-charcoal/30 underline-offset-4 hover:decoration-charcoal"
         >
           Go to My Clients <span aria-hidden="true">→</span>
         </Link>
@@ -310,12 +310,12 @@ export function ClientCustomizationStep({
       aria-busy={pending}
       className="min-w-0 overflow-hidden rounded-panel border border-charcoal/15 bg-white shadow-sm"
     >
-      <div className="border-b border-charcoal/10 bg-sage/15 px-6 py-6 sm:px-8">
+      <div className="border-b border-charcoal/10 bg-sage/15 px-5 py-4 sm:px-6">
         {eyebrow && <StepLabel>{eyebrow}</StepLabel>}
-        <h2 className="mt-1 text-2xl font-semibold">{heading}</h2>
+        <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{heading}</h2>
         <p className="mt-1 text-sm text-charcoal/70">{description}</p>
       </div>
-      <div className="space-y-6 p-6 sm:p-8">
+      <div className="space-y-4 p-5 sm:p-6">
         <Field
           id="client-name"
           label="Name"
@@ -336,7 +336,7 @@ export function ClientCustomizationStep({
           />
         </Field>
 
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4">
           <Field
             id="client-gender"
             label="Gender"
@@ -406,7 +406,7 @@ export function ClientCustomizationStep({
             name="scenario"
             value={draft.scenario}
             onChange={(event) => update("scenario", event.target.value)}
-            rows={4}
+            rows={3}
             placeholder="e.g., Just started middle school and is having trouble making friends. Feels like teachers treat them unfairly."
             aria-invalid={Boolean(errors.scenario)}
             aria-describedby="client-scenario-help"
@@ -473,7 +473,7 @@ function TestedStep({
       aria-busy={pending}
       className="min-w-0 overflow-hidden rounded-panel border border-charcoal/15 bg-white shadow-sm"
     >
-      <div className="flex items-start gap-4 border-b border-charcoal/10 bg-sage/15 px-6 py-6 sm:px-8">
+      <div className="flex items-start gap-4 border-b border-charcoal/10 bg-sage/15 px-5 py-4 sm:px-6">
         <Image
           src={client.avatar}
           alt=""
@@ -537,7 +537,7 @@ function TestedStep({
 }
 
 const AVATAR_OPTION_CLASS =
-  "flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-transparent transition peer-checked:border-charcoal peer-checked:ring-2 peer-checked:ring-sage/40 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-charcoal group-hover:border-charcoal/30 sm:h-16 sm:w-16";
+  "flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-transparent transition peer-checked:border-charcoal peer-checked:ring-2 peer-checked:ring-sage/40 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-charcoal group-hover:border-charcoal/30";
 
 function AvatarPicker({
   gender,
@@ -606,7 +606,7 @@ function AvatarPicker({
           ))}
         </div>
       ) : (
-        <p className="mt-2 rounded-panel border border-dashed border-charcoal/20 bg-cream px-3 py-4 text-sm text-charcoal/60">
+        <p className="mt-2 rounded-panel border border-dashed border-charcoal/20 bg-cream px-3 py-3 text-sm text-charcoal/60">
           Choose a gender to see avatar options.
         </p>
       )}
@@ -646,7 +646,7 @@ function Field({
       {children}
       <div
         id={`${id}-help`}
-        className="mt-2 flex items-start justify-between gap-3 text-xs leading-relaxed"
+        className="mt-1.5 flex items-start justify-between gap-3 text-xs leading-relaxed"
       >
         <p className={error ? "text-terracotta" : "text-charcoal/65"}>
           {error ?? help}
@@ -742,7 +742,7 @@ function SessionDetailsStep({
       aria-busy={pending}
       className="min-w-0 overflow-hidden rounded-panel border border-charcoal/15 bg-white shadow-sm"
     >
-      <div className="flex items-start gap-4 border-b border-charcoal/10 bg-sage/15 px-6 py-6 sm:px-8">
+      <div className="flex items-start gap-4 border-b border-charcoal/10 bg-sage/15 px-5 py-4 sm:px-6">
         <Image
           src={avatar}
           alt=""
@@ -781,7 +781,7 @@ function SessionDetailsStep({
           </p>
         </div>
       </div>
-      <div className="space-y-6 p-6 sm:p-8">
+      <div className="space-y-4 p-5 sm:p-6">
         <div>
           <label htmlFor="session-name" className="block text-sm font-semibold">
             Session name{" "}
@@ -810,7 +810,8 @@ function SessionDetailsStep({
             responds.{" "}
             {savedClientId
               ? "Ending the session returns you to My Clients."
-              : `When you end the session, you can save ${client.name} to My Clients.`}
+              : `When you end the session, you can save ${client.name} to My Clients.`}{" "}
+            The conversation and feedback are kept in Session logs.
           </p>
         </div>
         {error && (

@@ -5,9 +5,19 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { usePracticeSession } from "./PracticeSession";
-import { clearBrowserSession } from "@/lib/chat/browserSession";
+import { useClientOpening } from "./ClientOpening";
+import {
+  clearBrowserSession,
+  loadBrowserSession,
+} from "@/lib/chat/browserSession";
 import { clearTestClient, readTestClient } from "@/lib/educator/testClient";
 import { isRecord } from "@/lib/chat/validation";
+import type { GradeReport } from "@/lib/grading/types";
+import {
+  isGradeReport,
+  SessionFeedback,
+  type FeedbackPhase,
+} from "./SessionFeedback";
 
 function ToolbarLink({
   href,
@@ -35,19 +45,6 @@ function ToolbarLink({
   );
 }
 
-function ToolbarItem({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span
-      aria-label={label}
-      title={label}
-      className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal"
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </span>
-  );
-}
-
 function Divider() {
   return (
     <div className="mx-1 h-6 w-px shrink-0 bg-charcoal/15" aria-hidden="true" />
@@ -55,6 +52,7 @@ function Divider() {
 }
 
 function ClientControlToggle() {
+  const clientOpening = useClientOpening();
   return (
     <label className="flex shrink-0 cursor-pointer items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
       <Icon name="person" />
@@ -62,7 +60,8 @@ function ClientControlToggle() {
       <span className="relative inline-block h-5 w-9 shrink-0">
         <input
           type="checkbox"
-          defaultChecked
+          checked={clientOpening.capture().opening.enabled}
+          onChange={(event) => clientOpening.setEnabled(event.target.checked)}
           className="peer absolute inset-0 z-10 cursor-pointer opacity-0"
           aria-label="Client control"
         />
@@ -79,12 +78,57 @@ function ClientControlToggle() {
   );
 }
 
-export function SessionToolbar() {
+export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
   const router = useRouter();
-  const { sessionId, practicePath, browserSession } = usePracticeSession();
+  const { sessionId, practicePath, browserSession, userId } =
+    usePracticeSession();
 
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [feedbackPhase, setFeedbackPhase] = useState<FeedbackPhase | null>(
+    null,
+  );
+  const [report, setReport] = useState<GradeReport | null>(null);
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  /** Asks for feedback before the session ends, because ending clears a hosted session. */
+  async function requestFeedback() {
+    setFeedbackPhase("grading");
+    setFeedbackMessage(null);
+    try {
+      let body: string | undefined;
+      if (browserSession) {
+        const transcript = loadBrowserSession(sessionId, userId);
+        // Nothing to grade; end the session without feedback.
+        if (!transcript) {
+          setFeedbackPhase(null);
+          await handleEndSession();
+          return;
+        }
+        body = JSON.stringify({ transcript });
+      }
+      const response = await fetch(`/api/sessions/${sessionId}/grade`, {
+        method: "POST",
+        ...(body ? { body } : {}),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok || !isRecord(data) || !isGradeReport(data.report))
+        throw new Error(
+          isRecord(data) && typeof data.error === "string"
+            ? data.error
+            : "We couldn’t generate feedback for this session.",
+        );
+      setReport(data.report);
+      setFeedbackPhase("feedback");
+    } catch (error) {
+      setFeedbackMessage(
+        error instanceof Error
+          ? error.message
+          : "We couldn’t generate feedback for this session.",
+      );
+      setFeedbackPhase("failed");
+    }
+  }
 
   async function handleEndSession() {
     if (ending) return;
@@ -113,65 +157,65 @@ export function SessionToolbar() {
       );
       router.refresh();
     } catch (error) {
-      setError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Could not end your session. Please try again.",
-      );
+          : "Could not end your session. Please try again.";
+      setError(message);
+      setFeedbackMessage(message);
       setEnding(false);
     }
   }
 
   return (
-    <footer className="flex h-16 shrink-0 justify-between gap-4 items-center overflow-hidden border-t border-charcoal/15 bg-white px-4">
-      <div className="flex min-w-0 items-center justify-start gap-0.5 overflow-hidden">
-        <ToolbarLink
-          href={`${practicePath}/settings`}
-          icon={<Icon name="settings" />}
-          label="Settings"
-        />
-        <Divider />
-        <ClientControlToggle />
-        <Divider />
-        <Link
-          href={practicePath}
-          aria-label="Activities"
-          title="Activities"
-          className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70"
-        >
-          <Icon name="activities" />
-          <span className="hidden sm:inline">Activities</span>
-        </Link>
-        <Divider />
-        <ToolbarItem icon={<Icon name="camera" />} label="Snapshot" />
-      </div>
+    <>
+      <footer className="flex h-16 shrink-0 justify-between gap-4 items-center overflow-hidden border-t border-charcoal/15 bg-white px-4">
+        <div className="flex min-w-0 items-center justify-start gap-0.5 overflow-hidden">
+          <ToolbarLink
+            href={`${practicePath}/settings`}
+            icon={<Icon name="settings" />}
+            label="Settings"
+          />
+          <Divider />
+          <ClientControlToggle />
+        </div>
 
-      {error && (
-        <p role="alert" className="text-sm text-terracotta">
-          {error}
-        </p>
-      )}
-      <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
-        <ToolbarLink
-          href={`${practicePath}/chat`}
-          icon={<Icon name="chat" />}
-          label="Chat"
+        {error && (
+          <p role="alert" className="text-sm text-terracotta">
+            {error}
+          </p>
+        )}
+        <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
+          <button type="button" onClick={onOpenChat} aria-label="Open session chat" aria-controls="session-chat-content" title="Chat" className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
+            <Icon name="chat" />
+            <span className="hidden sm:inline">Chat</span>
+          </button>
+          <button
+            type="button"
+            onClick={requestFeedback}
+            disabled={ending || feedbackPhase !== null}
+            aria-busy={ending}
+            aria-label="End session"
+            title="End session"
+            className="flex shrink-0 items-center gap-2 rounded-panel bg-terracotta px-3 py-2 text-sm font-medium text-white hover:bg-terracotta/90"
+          >
+            <Icon name="phone" />
+            <span className="hidden sm:inline">
+              {ending || feedbackPhase === "grading" ? "Ending…" : "End session"}
+            </span>
+          </button>
+        </div>
+      </footer>
+      {feedbackPhase && (
+        <SessionFeedback
+          phase={feedbackPhase}
+          report={report}
+          message={feedbackMessage}
+          finishing={ending}
+          onFinish={handleEndSession}
+          onRetry={requestFeedback}
         />
-        <button
-          type="button"
-          onClick={handleEndSession}
-          disabled={ending}
-          aria-busy={ending}
-          aria-label="End session"
-          title="End session"
-          className="flex shrink-0 items-center gap-2 rounded-panel bg-terracotta px-3 py-2 text-sm font-medium text-white hover:bg-terracotta/90"
-        >
-          <Icon name="phone" />
-          <span className="hidden sm:inline">
-            {ending ? "Ending…" : "End session"}
-          </span>
-        </button>
-      </div>
-    </footer>
+      )}
+    </>
   );
 }

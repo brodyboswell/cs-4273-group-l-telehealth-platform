@@ -1,10 +1,13 @@
 /**
- * Transcript storage: one JSON file per practice session.
+ * Transcript storage, one transcript per practice session (see storageMode.ts):
  *
- * Local file mode uses TRANSCRIPT_DIR (default: ./data/transcripts, git-ignored).
- * Hosted browser mode builds and appends temporary snapshots without filesystem
- * access. Browser history is not an authoritative audit log. Database persistence
- * and the session-log UI remain future work.
+ * - File mode uses TRANSCRIPT_DIR (default: ./data/transcripts, git-ignored).
+ * - Browser mode builds and appends temporary snapshots without server storage.
+ *   Browser history is not an authoritative audit log.
+ * - Supabase mode stores the same Transcript JSON in the practice_transcripts
+ *   table (transcriptDb.ts). Appends are atomic in the database, so separate
+ *   server instances (text chat, the hosted voice agent) cannot lose or
+ *   reorder entries; withSessionLock still serialises work inside one process.
  */
 // Server-only module: never import this from a "use client" component.
 import { promises as fs } from "node:fs";
@@ -15,7 +18,8 @@ import { DEFAULT_PERSONA, type Persona } from "./persona";
 import { buildClientPersona } from "./clientPersona";
 import type { VirtualClient } from "./clientProfile";
 import type { ChatTurn, Speaker, Transcript, TranscriptEntry } from "./types";
-import { usesBrowserSessions } from "./storageMode";
+import { usesBrowserSessions, usesDatabaseSessions } from "./storageMode";
+import { transcriptDatabase } from "./transcriptDb";
 
 export class TranscriptAccessError extends Error {}
 export class SessionEndedError extends Error {}
@@ -95,6 +99,14 @@ export async function readTranscript(
   sessionId: string,
 ): Promise<Transcript | null> {
   if (usesBrowserSessions()) return null;
+  if (usesDatabaseSessions()) {
+    if (!isValidSessionId(sessionId)) throw new Error("Invalid session id");
+    const data = await transcriptDatabase().read(sessionId);
+    if (data === null) return null;
+    if (!isTranscript(data) || data.sessionId !== sessionId)
+      throw new Error("Invalid transcript data");
+    return data;
+  }
   try {
     const data: unknown = JSON.parse(
       await fs.readFile(fileFor(sessionId), "utf8"),
@@ -160,6 +172,16 @@ export async function getOrCreateTranscript(
     return existing;
   }
   const t = buildTranscript(sessionId, persona, ownerId, name, client);
+  if (usesDatabaseSessions()) {
+    // Another server instance may create the same session at the same moment;
+    // whichever row exists afterwards is the session.
+    await transcriptDatabase().insertIfAbsent(t);
+    const stored = await readTranscript(sessionId);
+    if (!stored) throw new Error("The new transcript could not be read back.");
+    if (ownerId !== undefined && stored.ownerId !== ownerId)
+      throw new TranscriptAccessError("Transcript not found.");
+    return stored;
+  }
   await writeTranscript(t);
   return t;
 }
@@ -207,6 +229,8 @@ function pushEntry(
     | "activityNotice"
     | "activityEvent"
     | "activityTurnId"
+    | "openingRequest"
+    | "platformEvent"
   > = {},
 ): TranscriptEntry {
   const entry: TranscriptEntry = {
@@ -234,9 +258,20 @@ export async function appendEntry(
     | "activityNotice"
     | "activityEvent"
     | "activityTurnId"
+    | "openingRequest"
+    | "platformEvent"
   > = {},
 ): Promise<TranscriptEntry> {
   const entry = pushEntry(t, speaker, text, extra);
+  if (usesDatabaseSessions()) {
+    // The database assigns the final seq and may hold entries another
+    // instance added since `t` was read, so adopt its copy.
+    const stored = await transcriptDatabase().append(t.sessionId, entry, t.endedAt);
+    if (!isTranscript(stored) || stored.sessionId !== t.sessionId)
+      throw new Error("Invalid transcript data");
+    Object.assign(t, stored);
+    return stored.entries[stored.entries.length - 1]!;
+  }
   await writeTranscript(t);
   return entry;
 }
@@ -272,6 +307,7 @@ export function toChatHistory(t: Transcript): ChatTurn[] {
 
 export async function listTranscripts(
   ownerId?: string,
+  pagination?: { offset: number; limit: number },
 ): Promise<
   Array<
     Pick<
@@ -286,6 +322,24 @@ export async function listTranscripts(
   >
 > {
   if (usesBrowserSessions()) return [];
+  if (usesDatabaseSessions()) {
+    if (ownerId === undefined) return [];
+    const rows = await transcriptDatabase().listOwned(ownerId, pagination);
+    return rows
+      .filter(
+        (data): data is Transcript =>
+          isTranscript(data) && data.ownerId === ownerId,
+      )
+      .map((transcript) => ({
+        sessionId: transcript.sessionId,
+        name: transcript.name,
+        endedAt: transcript.endedAt,
+        personaName: transcript.personaName,
+        createdAt: transcript.createdAt,
+        updatedAt: transcript.updatedAt,
+        entryCount: transcript.entries.length,
+      }));
+  }
   let files: string[];
   try {
     files = await fs.readdir(transcriptDir());
@@ -330,7 +384,8 @@ export async function listTranscripts(
         });
     }
   }
-  return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.sessionId.localeCompare(a.sessionId));
+  return pagination ? rows.slice(pagination.offset, pagination.offset + pagination.limit) : rows;
 }
 
 const SPEAKER_LABEL: Record<Speaker, (t: Transcript) => string> = {

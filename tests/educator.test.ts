@@ -59,11 +59,13 @@ describe("manual grades", () => {
     assert.deepEqual(parseGrade({ scores: fullScores, feedback: "   " }), { ok: true, scores: fullScores, feedback: null });
   });
 
-  it("requires every criterion with a 0-3 score and no unknown criteria", () => {
+  it("requires every criterion with a 1-5 score and no unknown criteria", () => {
     const missing = { ...fullScores };
     delete missing[CRITERIA[0].id];
     assert.equal(parseGrade({ scores: missing }).ok, false);
-    assert.equal(parseGrade({ scores: { ...fullScores, [CRITERIA[0].id]: 4 } }).ok, false);
+    assert.equal(parseGrade({ scores: { ...fullScores, [CRITERIA[0].id]: 0 } }).ok, false);
+    assert.equal(parseGrade({ scores: { ...fullScores, [CRITERIA[0].id]: 6 } }).ok, false);
+    assert.equal(parseGrade({ scores: { ...fullScores, [CRITERIA[0].id]: 5 } }).ok, true);
     assert.equal(parseGrade({ scores: { ...fullScores, [CRITERIA[0].id]: 1.5 } }).ok, false);
     assert.equal(parseGrade({ scores: { ...fullScores, made_up: 1 } }).ok, false);
     assert.equal(parseGrade({ scores: fullScores, feedback: "x".repeat(5001) }).ok, false);

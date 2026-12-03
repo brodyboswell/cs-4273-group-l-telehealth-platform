@@ -6,36 +6,8 @@ import {
   type LoginCredentials,
   type LoginResult,
   type LoginRole,
-  type SignupResult,
+  type RegistrationResult,
 } from "./authTypes";
-
-export async function signUp(
-  credentials: LoginCredentials,
-  origin: string,
-  supabase = createClient(),
-  role: LoginRole = "educator",
-): Promise<SignupResult> {
-  const { data, error } = await supabase.auth.signUp({
-    ...credentials,
-    options: {
-      emailRedirectTo: new URL("/auth/callback", origin).toString(),
-      data: { role },
-    },
-  });
-  if (error) {
-    if (error.code === "weak_password")
-      return { ok: false, message: "Choose a stronger password with at least 8 characters." };
-    if (error.code === "over_email_send_rate_limit" || error.status === 429)
-      return { ok: false, message: "Too many signup attempts. Please wait a few minutes and try again." };
-    if (error.code === "signup_disabled")
-      return { ok: false, message: "Account creation is currently disabled. Please contact your instructor." };
-    return { ok: false, message: "Could not create an account. Check your details, or log in if you already have an account." };
-  }
-  // With confirmation enabled, signup creates a user but grants no session.
-  return data.session
-    ? { ok: true, redirectTo: LOGIN_DESTINATIONS[storedRole(data.user) ?? role] }
-    : { ok: true, confirmationRequired: true };
-}
 
 export async function signIn(
   credentials: LoginCredentials,
@@ -58,6 +30,7 @@ export async function signIn(
     // Best effort: effectiveRole already treats role-less accounts as educators.
     await supabase.auth.updateUser({ data: { role: accountRole } });
   }
+  // Middleware sends accounts that are not approved yet to /account/pending.
   return { ok: true, redirectTo: LOGIN_DESTINATIONS[role] };
 }
 
@@ -92,4 +65,48 @@ export async function signOut(): Promise<{ redirectTo: string }> {
   const { error } = await createClient().auth.signOut();
   if (error) throw error;
   return { redirectTo: "/login" };
+}
+
+/** Updates only the authenticated user's password; it never creates an account. */
+export async function setInvitedPassword(password: string, supabase = createClient()): Promise<LoginResult> {
+  if (password.length < 8 || password.length > 128)
+    return { ok: false, message: "Use a password between 8 and 128 characters." };
+  const { data, error: userError } = await supabase.auth.getUser();
+  if (userError || !data.user)
+    return { ok: false, message: "Your session has expired. Contact your instructor if you cannot log in." };
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === "weak_password")
+      return { ok: false, message: "Choose a stronger password with at least 8 characters." };
+    return { ok: false, message: "Could not save your password. Please try again." };
+  }
+  return { ok: true, redirectTo: "/account/pending" };
+}
+
+/**
+ * Registration grants a login session, never approval to use practice features.
+ * The role only chooses which pages the account sees once an instructor approves it.
+ */
+export async function registerAccount(
+  credentials: LoginCredentials,
+  supabase = createClient(),
+  role: LoginRole = "educator",
+): Promise<RegistrationResult> {
+  if (!credentials.email.trim() || credentials.password.length < 8 || credentials.password.length > 128)
+    return { ok: false, message: "Enter your email and a password between 8 and 128 characters." };
+  const { data, error } = await supabase.auth.signUp({
+    email: credentials.email.trim(),
+    password: credentials.password,
+    options: { data: { role } },
+  });
+  if (error) {
+    if (error.code === "weak_password")
+      return { ok: false, message: "Choose a stronger password with at least 8 characters." };
+    if (error.status === 429)
+      return { ok: false, message: "Too many attempts. Please wait a few minutes and try again." };
+    return { ok: false, message: "Could not create your account. Try logging in if you already registered, or contact your instructor." };
+  }
+  if (!data.session)
+    return { ok: false, message: "Registration requires an email confirmation. Contact your instructor for help before trying again." };
+  return { ok: true, redirectTo: "/account/pending" };
 }

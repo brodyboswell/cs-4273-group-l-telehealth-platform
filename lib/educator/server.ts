@@ -1,3 +1,4 @@
+import { hasAccountApproval } from "@/lib/auth/approval";
 import { effectiveRole } from "@/lib/auth/authTypes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,12 +12,18 @@ export async function educatorContext() {
   // Validate with Supabase rather than trusting a user object from cookies.
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || effectiveRole(data.user) !== "educator") return null;
+  // Server actions can be posted to any route, including public ones middleware doesn't gate.
+  try {
+    if (!(await hasAccountApproval(supabase, data.user.id))) return null;
+  } catch {
+    return null;
+  }
   return { supabase, userId: data.user.id };
 }
 
 export const NOT_ALLOWED: Failure = {
   ok: false,
-  message: "Please log in with an educator account to continue.",
+  message: "Please log in with an approved educator account to continue.",
 };
 
 /** Maps database errors to messages an educator can act on, without leaking details. */

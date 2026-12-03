@@ -48,6 +48,12 @@ export interface ActivityTool<Input = unknown> {
   parseInput(value: unknown, state?: unknown): Input;
 }
 
+/** A single registry-approved action that may follow a successful client opening. */
+export interface ActivityOpeningFollowUp {
+  toolName: string;
+  instructions: string;
+}
+
 /** A validated, nonverbal event that starts an activity-driven client turn. */
 export interface ActivityTurnEvent {
   activityId: string;
@@ -56,6 +62,38 @@ export interface ActivityTurnEvent {
   type: string;
   text: string;
   input: unknown;
+}
+
+export function parseOpeningFollowUpTurnEvent(
+  value: unknown,
+  requestId: string,
+  activityId: string,
+  activityLabel: string,
+): ActivityTurnEvent {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    !("type" in value) ||
+    value.type !== "client_opening_followup" ||
+    !("openingRequestId" in value) ||
+    typeof value.openingRequestId !== "string" ||
+    Object.keys(value).some(
+      (key) => !["type", "openingRequestId"].includes(key),
+    ) ||
+    requestId !== `opening-followup-${value.openingRequestId}` ||
+    !/^[\w-]{1,120}$/.test(requestId)
+  )
+    throw new Error("Expected a correlated client-opening follow-up.");
+
+  return {
+    activityId,
+    requestId,
+    actor: "platform",
+    type: "client_opening_followup",
+    text: `The virtual client successfully opened the ${activityLabel} and is using it now.`,
+    input: { openingRequestId: value.openingRequestId },
+  };
 }
 
 /** Contract implemented once per activity and consumed by the shared chat flow. */
@@ -68,6 +106,8 @@ export interface ActivityDefinition<State = unknown> {
   /** Describes the validated state in concise, human-readable LLM context. */
   describeState(state: State): string;
   tools: readonly ActivityTool[];
+  /** Optional action to run after the browser confirms a client opening. */
+  openingFollowUp?: ActivityOpeningFollowUp;
   /** Optionally shape the offered tools around the validated current state. */
   getTools?(state: State): readonly ActivityTool[];
   /** Force a tool when this state requires the virtual client to act. */
@@ -87,6 +127,7 @@ export interface RegisteredActivity {
   parseState(value: unknown): unknown;
   describeState(state: unknown): string;
   tools: readonly ActivityTool[];
+  openingFollowUp?: ActivityOpeningFollowUp;
   getTools?(state: unknown): readonly ActivityTool[];
   requiredToolName?(state: unknown): string | undefined;
   parseTurnEvent?(
@@ -106,6 +147,7 @@ export function defineActivity<State>(
     parseState: definition.parseState,
     describeState: (state) => definition.describeState(state as State),
     tools: definition.tools,
+    openingFollowUp: definition.openingFollowUp,
     getTools: definition.getTools
       ? (state) => definition.getTools!(state as State)
       : undefined,

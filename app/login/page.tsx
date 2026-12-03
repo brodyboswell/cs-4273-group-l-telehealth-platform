@@ -28,9 +28,9 @@ const ROLE_COPY: Record<LoginRole, { heading: string; description: string; choic
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ confirmation?: string; role?: string }>;
+  searchParams: Promise<{ confirmation?: string; invitation?: string; role?: string }>;
 }) {
-  const { confirmation, role: requestedRole } = await searchParams;
+  const { confirmation, invitation, role: requestedRole } = await searchParams;
   const role = parseLoginRole(requestedRole);
   const configured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
@@ -54,7 +54,12 @@ export default async function LoginPage({
         <p role="alert" className="mt-4 text-sm text-terracotta">
           We couldn&apos;t finish signing you in from that email link. Links
           only work in the browser where you requested them, and they expire.
-          Try logging in below, or request a new link and open it in the same browser.
+          Try logging in below, or contact your instructor for help.
+        </p>
+      )}
+      {invitation === "failed" && (
+        <p role="alert" className="mt-4 text-sm text-terracotta">
+          This invitation is invalid or has expired. Contact your instructor for a new invitation.
         </p>
       )}
       {!configured ? (

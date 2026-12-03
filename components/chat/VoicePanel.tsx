@@ -8,7 +8,7 @@
  * streams LiveKit Agents forwards on the "lk.transcription" topic — one
  * stream per spoken segment, updated as interim text arrives and finalized
  * once the turn is done. See voice-agent/agent.py for the server side,
- * which also appends every finished turn to the same transcript file
+ * which also appends every finished turn to the same saved transcript
  * app/api/chat and ChatPanel use, so switching between text and voice mode
  * keeps one continuous session log.
  *
@@ -40,7 +40,7 @@ import {
 } from "livekit-client";
 import { useActivityBridge } from "@/components/session/ActivityBridge";
 import type { ActivityAction } from "@/lib/activities/types";
-import { isRecord } from "@/lib/chat/validation";
+import { isRecord, isTranscript } from "@/lib/chat/validation";
 
 const TOPIC_TRANSCRIPTION = "lk.transcription";
 const ATTR_SEGMENT_ID = "lk.segment_id";
@@ -70,12 +70,12 @@ interface CaptionLine {
 export function VoicePanel({
   sessionId,
   personaName = "the virtual client",
-  onEnded,
+  active = true,
 }: {
   /** The practice session from the URL; also the LiveKit room name. */
   sessionId: string;
   personaName?: string;
-  onEnded?: () => void;
+  active?: boolean;
 }) {
   const [status, setStatus] = useState<CallStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -88,6 +88,9 @@ export function VoicePanel({
   const activityBridge = useActivityBridge();
   const router = useRouter();
   const lastSentActivityRef = useRef<string | null>(null);
+  const attemptRef = useRef(0);
+  const startingRef = useRef(false);
+  const startRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     captionsRef.current?.scrollTo({
@@ -127,6 +130,8 @@ export function VoicePanel({
   }, [shareActivity, status]);
 
   const cleanup = useCallback(() => {
+    attemptRef.current += 1;
+    startingRef.current = false;
     const room = roomRef.current;
     roomRef.current = null;
     if (room) {
@@ -138,32 +143,53 @@ export function VoicePanel({
     if (audioContainerRef.current) audioContainerRef.current.innerHTML = "";
   }, []);
 
-  useEffect(() => cleanup, [cleanup]);
+  // Defer until after mount so Strict Mode's trial effect does not open a call.
+  // Switching to Text releases the microphone; activity navigation keeps it alive.
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setTimeout(() => { void startRef.current(); }, 0);
+    return () => { window.clearTimeout(timer); cleanup(); setStatus("idle"); };
+  }, [active, cleanup, sessionId]);
 
   async function start() {
+    if (startingRef.current || roomRef.current) return;
+    startingRef.current = true;
+    const attempt = ++attemptRef.current;
     setStatus("connecting");
     setErrorMessage(null);
-    setCaptions([]);
 
     try {
+      // The same saved conversation appears in both modes, including earlier text turns.
+      const historyResponse = await fetch(`/api/transcripts/${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+      const history: unknown = await historyResponse.json();
+      if (attempt !== attemptRef.current) return;
+      if (!historyResponse.ok || !isTranscript(history) || history.sessionId !== sessionId)
+        throw new Error("Could not load the conversation. Please retry before starting voice.");
+      setCaptions(history.entries.flatMap(entry =>
+        (entry.speaker === "learner" || entry.speaker === "virtual_client") && entry.text.trim()
+          ? [{ segmentId: `saved-${entry.seq}`, speaker: entry.speaker, text: entry.text, final: true }]
+          : []));
       const res = await fetch("/api/livekit-token", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionId }),
       });
       const data = await res.json().catch(() => null);
+      if (attempt !== attemptRef.current) return;
       if (!res.ok) {
         throw new Error(
           data?.error ?? "Could not start the voice session.",
         );
       }
 
-      localIdentityRef.current = data.identity as string;
+      if (!isRecord(data) || typeof data.identity !== "string" || typeof data.url !== "string" || typeof data.token !== "string")
+        throw new Error("The voice connection returned an invalid response. Please retry.");
+      localIdentityRef.current = data.identity;
       const room = new Room();
       roomRef.current = room;
 
       room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
-        if (track.kind === Track.Kind.Audio) {
+        if (roomRef.current === room && track.kind === Track.Kind.Audio) {
           const el = track.attach();
           el.autoplay = true;
           audioContainerRef.current?.appendChild(el);
@@ -176,9 +202,10 @@ export function VoicePanel({
         for (const el of track.detach()) el.remove();
       });
       room.on(RoomEvent.Disconnected, () => {
+        if (roomRef.current !== room) return;
         roomRef.current = null;
         setStatus((current) => (current === "error" ? current : "idle"));
-        onEnded?.();
+        setMuted(false);
       });
 
       room.registerTextStreamHandler(
@@ -186,6 +213,7 @@ export function VoicePanel({
         async (reader: TextStreamReader, participantInfo: { identity: string }) => {
           const senderIdentity = participantInfo.identity;
           const text = await reader.readAll();
+          if (attempt !== attemptRef.current) return;
           const attrs = reader.info.attributes ?? {};
           const segmentId = attrs[ATTR_SEGMENT_ID] ?? reader.info.id;
           const final = attrs[ATTR_FINAL] === "true";
@@ -211,7 +239,7 @@ export function VoicePanel({
           // Only the agent sends actions; ignore anything from this browser.
           if (participantInfo.identity === localIdentityRef.current) return;
           const action = parseActionMessage(await reader.readAll());
-          if (action) activityBridge.capture().dispatch([action]);
+          if (attempt === attemptRef.current && action) activityBridge.capture().dispatch([action]);
         },
       );
 
@@ -220,16 +248,19 @@ export function VoicePanel({
         async (reader: TextStreamReader, participantInfo: { identity: string }) => {
           if (participantInfo.identity === localIdentityRef.current) return;
           const activityId = parseOpenMessage(await reader.readAll());
-          if (activityId)
+          if (attempt === attemptRef.current && activityId)
             router.push(`/practice/${encodeURIComponent(sessionId)}/${activityId}`);
         },
       );
 
       await room.connect(data.url as string, data.token as string);
+      if (attempt !== attemptRef.current) { void room.disconnect(); return; }
       await room.localParticipant.setMicrophoneEnabled(true);
+      if (attempt !== attemptRef.current) { void room.disconnect(); return; }
       setMuted(false);
       setStatus("connected");
     } catch (err) {
+      if (attempt !== attemptRef.current) return;
       setStatus("error");
       setErrorMessage(
         err instanceof Error
@@ -237,25 +268,33 @@ export function VoicePanel({
           : "Could not start the voice session.",
       );
       cleanup();
+    } finally {
+      if (attempt === attemptRef.current) startingRef.current = false;
     }
   }
+  startRef.current = start;
 
   function stop() {
     cleanup();
     setStatus("idle");
-    onEnded?.();
+    setMuted(false);
   }
 
   async function toggleMute() {
     const room = roomRef.current;
     if (!room) return;
     const next = !muted;
-    await room.localParticipant.setMicrophoneEnabled(!next);
-    setMuted(next);
+    try {
+      await room.localParticipant.setMicrophoneEnabled(!next);
+      setMuted(next);
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage("Could not change the microphone. Check your browser microphone permission and try again.");
+    }
   }
 
   return (
-    <div className="flex h-full flex-col bg-cream">
+    <div className="flex min-h-0 flex-1 flex-col bg-cream">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-charcoal/10 bg-white px-6 py-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-charcoal">
@@ -263,12 +302,12 @@ export function VoicePanel({
           </p>
           <p className="truncate text-xs text-charcoal/50">
             {status === "connected"
-              ? "Live — speak naturally, replies are also recorded as text."
+              ? muted ? "Microphone muted — unmute to speak." : "Live — speak naturally, replies are also recorded as text."
               : status === "connecting"
                 ? "Connecting…"
                 : status === "error"
                   ? "Could not connect."
-                  : "Not connected."}
+                  : "Voice paused."}
           </p>
         </div>
         <div className="flex items-center gap-2 text-sm">
@@ -276,6 +315,7 @@ export function VoicePanel({
             <button
               type="button"
               onClick={toggleMute}
+              aria-pressed={muted}
               className="rounded-panel border border-charcoal/20 px-3 py-1.5 text-charcoal hover:bg-cream"
             >
               {muted ? "Unmute" : "Mute"}
@@ -287,7 +327,7 @@ export function VoicePanel({
               onClick={stop}
               className="rounded-panel bg-charcoal px-3 py-1.5 text-white hover:opacity-90"
             >
-              End voice session
+              {status === "connecting" ? "Cancel" : "Pause voice"}
             </button>
           ) : (
             <button
@@ -295,7 +335,7 @@ export function VoicePanel({
               onClick={start}
               className="rounded-panel bg-charcoal px-3 py-1.5 text-white hover:opacity-90"
             >
-              Start voice session
+              {status === "error" ? "Retry voice" : "Resume voice"}
             </button>
           )}
         </div>
@@ -317,8 +357,8 @@ export function VoicePanel({
           )}
           {status === "idle" && !errorMessage && (
             <p className="text-center text-sm text-charcoal/50">
-              Press &ldquo;Start voice session&rdquo; and allow microphone
-              access to talk with {personaName}.
+              Select &ldquo;Resume voice&rdquo; and allow microphone access
+              to talk with {personaName}, or switch to Text to type.
             </p>
           )}
           {captions.map((line) => (

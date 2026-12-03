@@ -67,7 +67,7 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 | Tailwind CSS | 3.x | Existing visual system |
 | Excalidraw | 0.18.1 | Drop-in client-side whiteboard editor |
 | livekit-client / livekit-server-sdk | 2.x | Browser realtime voice connection + server-side join tokens |
-| livekit-agents (Python, `voice-agent/`) | 1.8.x | Realtime voice agent framework (mentor-provided open source) |
+| livekit-agents (Python, `voice-agent/`) | 1.8.x | Realtime voice agent framework (instructor-provided open source) |
 
 ---
 
@@ -125,6 +125,14 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-03 — Merge roles and the educator workspace with instructor approval**
+Context: Main added instructor approval (`account_access`), an administrator dashboard, invitations, and session history while this branch added educator/student roles, the educator workspace, profiles, and password reset.
+Decision: Middleware checks, in order: signed in, administrator for `/admin`, approval (redirecting to `/account/pending`), then role (students stay on `/class-code`; educators are kept off it). `/account/pending`, `/auth/set-password`, and `/reset-password` work before approval. `/signup` shows the educator/student chooser when no `?role=` is given, because the shared registration link has none; `registerAccount` stores the chosen role. Email-link callbacks go to `/account/pending`, which forwards approved users to their role's home; recovery links still go to `/reset-password`. `auth.getUser()` returns approved users only, with `user_metadata` for roles and profiles. `educatorContext()` also requires approval, because server actions can be posted to public routes. Manual grades follow main's rubric (1–5 per skill, `objective` and level `criterion` text) instead of the earlier 0–3 scale.
+Rationale: Approval gates every role, so registering as an educator cannot reach the educator workspace or student data without instructor approval.
+Gotcha: Roles are still owner-editable `user_metadata`. An approved student could switch to educator; move roles to `app_metadata` or the approval table before educators can see student work. The entries below this one are interleaved from both branches and are not strictly in date order.
+
+---
+
 **2026-12-03 — Password reset by emailed code instead of link**
 Context: Reset links failed for ou.edu addresses, likely because Microsoft 365 link scanning used up the one-time link before the user clicked it.
 Decision: `/forgot-password` still calls `resetPasswordForEmail`, then asks for the emailed code. `verifyResetCodeAction` validates the code with `lib/auth/resetCode.ts` (6–10 digits; spaces and dashes are stripped), calls `verifyOtp({ type: "recovery" })` on the server client so session cookies are written, sets the existing recovery cookie, and redirects to `/reset-password`. The Supabase "Reset Password" email template must show `{{ .Token }}` and no link.
@@ -178,6 +186,107 @@ Context: The login screen needs distinct entry points for educators and students
 Decision: `/login` without a role shows "Log in as an educator" and "Log in as a student" buttons that open the same Supabase form at `/login?role=…`. `signIn` redirects educators to `/sessions/new` and students to `/class-code`, a sample authenticated page whose form never submits a code. Signup links keep the selected role.
 Rationale: Gives each audience its own path without adding role storage before the class model is designed.
 Gotcha: The role is a landing-page choice only; it is not stored on the account or enforced, so a student can still open `/sessions/new`. Email confirmation links still land on `/sessions/new` for everyone.
+
+---
+
+**2026-12-03 — Restore functional client control**
+Context: The user clarified that JP's functional client-control work should remain visible after the merge.
+Decision: Restore JP's toolbar toggle and its ClientOpening controller binding. Preserve voice defaults and the Chat side-panel callback; other removed toolbar items remain absent.
+Rationale: The toggle now enables and disables real client-initiated activity opening rather than serving as a placeholder. This supersedes the prior decision to hide it.
+
+---
+
+**2026-12-03 — Combine client-opening and session interface changes**
+Context: Main added client-initiated activity opening while the session interface branch changed voice defaults and toolbar navigation.
+Decision: Preserve ClientOpeningProvider and opening-event/follow-up state alongside voice-mode refresh state and the onOpenChat toolbar callback. Background transcript refresh waits for opening-event writes. Keep the removed toolbar controls hidden, with the existing opening controller default enabled.
+Rationale: Retains both activity-opening behavior and the updated session interface without restoring removed placeholder controls.
+
+---
+
+**2026-12-03 — Default voice and keep chat beside activities**
+Context: Voice and text should continue the same conversation, and Chat should open beside the current activity.
+Decision: Default server-backed sessions to Voice with an automatic connection attempt, reload saved history on mode changes, disconnect and release the microphone in Text, and change the toolbar Chat control to open the drawer without navigation. Legacy full-screen chat URLs redirect to the welcome room. Guard cancelled connection attempts and late room events.
+Rationale: Keeps activities visible and prevents hidden voice capture while typing, using the existing shared transcript and agent priming.
+Gotcha: Browsers may require microphone permission or a retry gesture. Spoken turns are saved asynchronously by the agent, and production speech requires a healthy separately hosted agent. Browser-only storage remains text-only.
+
+---
+
+**2026-12-03 — Use instructor terminology**
+Context: The project uses instructor as the name for the person who approves learner access.
+Decision: Use instructor in application messages, current documentation, and test descriptions. Existing migration filenames, documentation URLs, and historical decision entries remain stable.
+Rationale: Keeps terminology consistent without changing applied migration identity or historical records.
+
+---
+
+**2026-12-03 — Edit account approval from the dashboard**
+Context: The administrator needs to withdraw and restore practice access and share registration instructions.
+Decision: Add boolean-only, same-origin administrator PATCH updates for account approval, confirmation before removal, a self-removal guard, and a copyable reusable production signup link.
+Rationale: Reuses the existing approval gate and database grants without deleting accounts or saved sessions.
+Gotcha: Withdrawal blocks subsequent authenticated practice requests and new voice tokens; an active LiveKit call must be ended separately. Approval changes are not separately audit-logged.
+
+---
+
+**2026-12-03 — Isolate unsupported admin session records**
+Context: Production `/admin/sessions` failed because the list eagerly validated every complete transcript and one unsupported/invalid record threw for the entire page.
+Decision: Build administrative list summaries from stable table metadata, mark unsupported records for review, and retain strict validation when opening/downloading a transcript. Verify JSON/table session and owner identity. Show a specific review notice for unreadable records and a clearer empty pending-account state with a link to all accounts.
+Rationale: One old record must not hide valid sessions or silently disappear; no unvalidated content is treated as a current transcript.
+Gotcha: This does not repair stored data or require a database migration. Project administrators must inspect flagged records before deciding whether a format migration is appropriate.
+
+---
+
+**2026-12-03 — Restricted administrative dashboard**
+Context: The user wants account approvals and learner session review accessible only to the existing devacc@example.com account.
+Decision: Add `/admin` with account search/status filters, approval buttons, paginated cross-learner session review, and separate administrator transcript downloads. Pin authorization to the user-supplied UID `72b2f935-30da-48ab-a419-d1b8e114adc7` plus email and approval status. Check authorization in middleware and independently in pages/APIs before privileged database access. Reuse the learner session-record component without changing learner endpoint ownership rules.
+Rationale: The administrator can approve learners and inspect saved feedback without handling database tools; email matching or user metadata alone cannot elevate an unverified signup. No administrator password is stored in code.
+Gotcha: Apply `20261203020000_admin_account_approval.sql` after the approval migration. The server-only key performs approved-column updates; learner RLS remains read-only. Recreating/changing the configured account's identity removes access. Classes, broader roles, deletion, and revocation UI remain deferred.
+
+---
+
+**2026-12-03 — Shared registration with mentor approval**
+Context: The mentor needs one reusable signup link and will approve students through Supabase. The team confirmed registration should skip email verification because no SMTP service is available.
+Decision: Restore `/signup` as an access-request form and add `/account/pending`. The `account_access` table defaults new users to unapproved through an Auth trigger, while backfilling existing users as approved. Middleware and independent server API identity checks require approval; learner privileges allow only reading their own status. The mentor changes `approved` in Supabase's Table Editor. Login and legacy invitation callbacks route through the pending check.
+Rationale: A reusable link is simple to distribute; knowing it or editing user metadata cannot grant practice access. No administrative dashboard, class roles, email service, or additional runtime key is required.
+Gotcha: Apply `20261203010000_mentor_account_approval.sql` before deploying, enable public email/password registration, and disable Confirm email and anonymous sign-in in Supabase. Email addresses are self-reported; the mentor verifies identity before approval. End active voice calls separately when withdrawing an existing user's access. Earlier per-user invitation tooling remains optional and does not bypass approval.
+
+---
+
+**2026-12-03 — Manual invitations without SMTP**
+Context: The team cannot configure an email-sending domain or university SMTP but needs to invite external students.
+Decision: Add a local `npm run invite` administrator helper that reads server credentials from `.env.local`, calls Supabase's admin generate-link API with invite type, and prints a private link for the existing acceptance route. Administrators distribute each link themselves. Retain custom SMTP/template setup as an optional automatic-delivery path.
+Rationale: No domain or email delivery integration is needed, while public registration remains disabled and no admin endpoint/key is exposed in the browser.
+Gotcha: Real runs create invitations; tests and `--help` do not. Never commit/share keys or publish generated links. The invite acceptance routes must already be deployed. Supabase's dashboard Send invitation still needs working email delivery for external recipients.
+
+---
+
+**2026-12-03 — Invitation-only learner accounts**
+Context: The team wants account creation and administration through Supabase dashboard invitations, while preserving app login, sign-out, and learner history.
+Decision: Remove public signup UI/helper; old signup URLs redirect to login. Add a non-consuming invitation landing page, same-origin POST verification using Supabase's invite token type, and authenticated password setup. Keep legacy PKCE callbacks. Supply the Invite user email template and administrator setup guide.
+Rationale: Administrators invite users without exposing an admin key or invitation-sending endpoint in the app. Explicit acceptance avoids consuming tokens during GET prefetches.
+Gotcha: Disable public signups in Supabase Auth and configure the Invite user email template plus origin-only Site URL before sending invitations. Code changes alone do not enforce provider-side invite-only registration. Existing users and logs are preserved; this does not introduce class/admin roles.
+
+---
+
+**2026-12-03 — Learner session history and saved feedback**
+Context: Learners need to revisit transcripts and their original end-session feedback; the mentor will review records through Supabase while class-based roles remain deferred.
+Decision: Replace session-log placeholders with paginated owned history and read-only details/downloads. Save generated reports separately in `practice_feedback` (or a local feedback subdirectory), keyed by the exact transcript hash, with rubric/model/time provenance and the assessed entry boundary. Reuse the existing feedback body without changing the end-session dialog. Add a database completion guard so appends cannot cross the end marker on another server.
+Rationale: Reopening a log does not regenerate feedback, activity events remain separate from rendering, and learner access remains owner-only.
+Gotcha: Apply `20261203000000_saved_session_feedback.sql` after the transcript migration before deploying. Browser-only conversations and old unsaved reports cannot be recovered. Supabase project membership is broader than a log-review role; no in-app instructor/class permissions are introduced.
+
+---
+
+**2026-11-30 — Supabase transcript storage and hosted voice agent**
+Context: The team wants voice on the Vercel site, where browser storage mode has no server transcript and the Python agent ran only on a laptop, reading and writing transcript files.
+Decision: Add `PRACTICE_STORAGE=supabase`: `lib/chat/transcriptDb.ts` stores the same Transcript JSON in a `practice_transcripts` row (supabase/migrations/), with appends done atomically by the `append_practice_transcript_entry` function, using the server-only `SUPABASE_SECRET_KEY` (RLS on, no policies). The agent now reads and appends through `/api/voice/transcript` (`voice-agent/transcript_client.py`; `transcript_store.py` removed), so it can be hosted on LiveKit Cloud (`voice-agent/Dockerfile`). `LIVEKIT_AGENT_NAME` makes the token route dispatch calls to a named agent.
+Rationale: Same transcriptStore API and Transcript shape in every mode, no learner data reachable with the publishable key, and one code path for local and hosted agents.
+Gotcha: The secret key bypasses RLS; keep it server-only. Use different `LIVEKIT_AGENT_NAME`s for local and hosted agents on one LiveKit project. Old deployments treat `PRACTICE_STORAGE=supabase` as browser mode.
+
+---
+
+**2026-11-30 — Remove the custom persona's deleted risk-cue dependency**
+Context: PR #47 emptied `RISK_CUES`, but the custom persona still dereferenced a missing self-harm cue at module load, breaking production page-data collection for `/api/chat`.
+Decision: Remove the cue lookup and scripted cue from custom personas, apply the default persona's self-harm and violence content limits, and update the custom-persona regression test. Add root application lint, typecheck, tests, and production build to CI alongside the original exercises.
+Rationale: Custom personas follow the revised content policy and can load without scripted risk cues; CI now checks the deployed application.
+Gotcha: A non-null assertion on a lookup does not validate that the item exists at runtime.
 
 ---
 

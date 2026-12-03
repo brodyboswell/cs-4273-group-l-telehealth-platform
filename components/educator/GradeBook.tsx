@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent } from "react";
 import { clearGradeAction, saveGradeAction } from "@/lib/educator/actions";
-import { CRITERIA, RUBRIC_VERSION, type Score } from "@/lib/grading/rubric";
+import { CRITERIA, MAX_SCORE_PER_SKILL, RUBRIC_VERSION, type Score } from "@/lib/grading/rubric";
 import {
   ASSIGNMENT_STATUS_LABELS,
   formatDueDate,
@@ -186,10 +186,10 @@ function GradeEditor({ row, onDone }: { row: GradeRow; onDone: () => void }) {
             <fieldset key={criterion.id} className="rounded-panel border border-charcoal/10 bg-white p-4">
               <legend className="sr-only">{criterion.name}</legend>
               <p aria-hidden="true" className="font-semibold">{criterion.name}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-charcoal/65">{criterion.focus}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-charcoal/65">{criterion.objective}</p>
               <div className="mt-3 flex gap-2">
                 {criterion.levels.map((entry) => (
-                  <label key={entry.score} className="cursor-pointer" title={entry.descriptor}>
+                  <label key={entry.score} className="cursor-pointer" title={entry.criterion}>
                     <input
                       type="radio"
                       name={criterion.id}
@@ -198,7 +198,7 @@ function GradeEditor({ row, onDone }: { row: GradeRow; onDone: () => void }) {
                       onChange={() => setScores((current) => ({ ...current, [criterion.id]: entry.score as Score }))}
                       disabled={pending !== null}
                       className="peer sr-only"
-                      aria-label={`${entry.score}: ${entry.descriptor}`}
+                      aria-label={`${entry.score}: ${entry.criterion}`}
                     />
                     <span className="flex h-9 w-9 items-center justify-center rounded-full border border-charcoal/20 text-sm font-semibold tabular-nums transition hover:border-charcoal/50 peer-checked:border-charcoal peer-checked:bg-charcoal peer-checked:text-cream peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-charcoal">
                       {entry.score}
@@ -207,7 +207,7 @@ function GradeEditor({ row, onDone }: { row: GradeRow; onDone: () => void }) {
                 ))}
               </div>
               <p className="mt-2 min-h-[2.5rem] text-xs leading-relaxed text-charcoal/75">
-                {level ? level.descriptor : "Choose a score from 0 to 3."}
+                {level ? level.criterion : `Choose a score from 1 to ${MAX_SCORE_PER_SKILL}.`}
               </p>
             </fieldset>
           );

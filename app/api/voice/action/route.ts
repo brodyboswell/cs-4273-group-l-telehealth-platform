@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   if (!isVoiceAgentRequest(request))
     return jsonError(401, "Voice agent credentials are missing or invalid.");
   if (usesBrowserSessions())
-    return jsonError(503, "Voice sessions need file transcript storage.");
+    return jsonError(503, "Voice sessions need server transcript storage.");
   let body: unknown;
   try {
     body = await request.json();

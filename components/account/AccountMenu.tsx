@@ -16,13 +16,29 @@ const MENU_LINKS = [
   { href: "/settings", label: "Settings" },
 ];
 
+function isCurrentLink(href: string, pathname: string): boolean {
+  // Individual session logs live under /sessions/<id>, but /sessions/new is session setup.
+  if (href === "/sessions") return pathname === "/sessions" || (pathname.startsWith("/sessions/") && pathname !== "/sessions/new");
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function AccountMenu() {
   const router = useRouter();
   const pathname = usePathname();
   const accountName = useAccountName();
   const details = useRef<HTMLDetailsElement>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/account/access", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (response.ok) setIsAdmin((await response.json()).isAdmin === true);
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (details.current) details.current.open = false;
@@ -83,12 +99,21 @@ export function AccountMenu() {
           <Link
             key={link.href}
             href={link.href}
-            aria-current={pathname === link.href ? "page" : undefined}
+            aria-current={isCurrentLink(link.href, pathname) ? "page" : undefined}
             className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15 aria-[current=page]:font-semibold"
           >
             {link.label}
           </Link>
         ))}
+        {isAdmin && (
+          <Link
+            href="/admin"
+            aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+            className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15 aria-[current=page]:font-semibold"
+          >
+            Administration
+          </Link>
+        )}
         <div className="my-1 border-t border-charcoal/10" />
         <button
           type="button"

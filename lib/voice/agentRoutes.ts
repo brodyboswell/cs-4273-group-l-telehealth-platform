@@ -8,4 +8,5 @@ export const VOICE_AGENT_ROUTES: readonly string[] = [
   "/api/voice/persona",
   "/api/voice/activity",
   "/api/voice/action",
+  "/api/voice/transcript",
 ];

@@ -3,7 +3,7 @@
  * free of server imports so forms can reuse the same checks.
  */
 import { MAX_CLIENT_NAME_LENGTH, type VirtualClient } from "@/lib/chat/clientProfile";
-import { CRITERIA, MAX_SCORE, type Score } from "@/lib/grading/rubric";
+import { CRITERIA, MAX_SCORE, MAX_SCORE_PER_SKILL, type Score } from "@/lib/grading/rubric";
 
 export const TEST_STUDENT_EMAIL = "test.student@example.com";
 export const MAX_STUDENT_EMAIL_LENGTH = 254;
@@ -85,7 +85,7 @@ export function parseDueDate(
 }
 
 function isScore(value: unknown): value is Score {
-  return value === 0 || value === 1 || value === 2 || value === 3;
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_SCORE_PER_SKILL;
 }
 
 /** A complete manual grade: every rubric criterion scored, optional feedback. */
@@ -105,7 +105,7 @@ export function parseGrade(
   for (const criterion of CRITERIA) {
     const score = entries[criterion.id];
     if (!isScore(score))
-      return { ok: false, message: `Score "${criterion.name}" from 0 to 3.` };
+      return { ok: false, message: `Score "${criterion.name}" from 1 to ${MAX_SCORE_PER_SKILL}.` };
     parsed[criterion.id] = score;
   }
   if (feedback !== undefined && feedback !== null && typeof feedback !== "string")
