@@ -46,9 +46,9 @@ export async function registerAccount(
       return { ok: false, message: "Choose a stronger password with at least 8 characters." };
     if (error.status === 429)
       return { ok: false, message: "Too many attempts. Please wait a few minutes and try again." };
-    return { ok: false, message: "Could not create your account. Try logging in if you already registered, or contact your mentor." };
+    return { ok: false, message: "Could not create your account. Try logging in if you already registered, or contact your instructor." };
   }
   if (!data.session)
-    return { ok: false, message: "Registration requires an email confirmation. Contact your mentor for help before trying again." };
+    return { ok: false, message: "Registration requires an email confirmation. Contact your instructor for help before trying again." };
   return { ok: true, redirectTo: "/account/pending" };
 }

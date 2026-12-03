@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth/server";
-import { adminData } from "@/lib/admin/store";
+import { adminData, UnsupportedSessionError } from "@/lib/admin/store";
 import { jsonError } from "@/lib/chat/http";
 import { isValidSessionId } from "@/lib/chat/validation";
 import { usesDatabaseSessions } from "@/lib/chat/storageMode";
@@ -21,5 +21,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ sess
     const headers: Record<string, string> = { "cache-control": "private, no-store", "referrer-policy": "no-referrer" };
     if (url.searchParams.get("download") === "1") headers["content-disposition"] = `attachment; filename="transcript-${sessionId}.${text ? "txt" : "json"}"`;
     return text ? new Response(formatTranscriptText(record.transcript), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } }) : Response.json(record.transcript, { headers });
-  } catch { return jsonError(500, "Could not load the transcript. Please try again."); }
+  } catch (error) {
+    if (error instanceof UnsupportedSessionError) return jsonError(422, "This saved session needs review before it can be downloaded.");
+    return jsonError(500, "Could not load the transcript. Please try again.");
+  }
 }

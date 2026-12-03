@@ -1,10 +1,10 @@
-# Shared registration link and mentor approval
+# Shared registration link and instructor approval
 
-The mentor shares one reusable link:
+The instructor shares one reusable link:
 
 `https://cs-4273-group-l-telehealth-platform.vercel.app/signup`
 
-Students register with their email and password, then see **Awaiting mentor
+Students register with their email and password, then see **Awaiting instructor
 approval**. They cannot start practice sessions, use text/voice APIs, or view
 session logs until approved. The restricted administrative account can approve users in
 the app; approved Supabase project members can also use the Table Editor. No SMTP,
@@ -28,7 +28,7 @@ See [administration](admin-dashboard.md) for dashboard setup.
    Providers**. Keep email/password sign-in enabled, turn **Confirm email** off,
    keep anonymous sign-in disabled, and then enable **Allow new users to sign up**.
    Turning registration on before deployment would leave a window where the old
-   app does not enforce mentor approval. These Auth settings are separate from SQL.
+   app does not enforce instructor approval. These Auth settings are separate from SQL.
 5. Test with a new, team-controlled email: register, verify practice pages/APIs
    are blocked, approve it in Supabase, and select **Check approval**. Verify
    normal login and sign-out afterward. Share the link with students only after
@@ -39,7 +39,7 @@ confirmation is required rather than claiming the user has reached pending
 approval. A missing/unavailable approval table blocks access; it never defaults
 to allowing a user in.
 
-## Mentor instructions
+## Instructor instructions
 
 If you are using the configured administrative account, **Account → Administration**
 provides pending approvals and session review. The Supabase instructions below remain
@@ -62,7 +62,7 @@ Supabase's public Auth API, but those accounts follow the same approval trigger.
 5. Tell the student to select **Check approval** or log in again. No approval
    notification email is sent by the app.
 
-The mentor needs their own approved Supabase project access, as for reviewing
+The instructor needs their own approved Supabase project access, as for reviewing
 session logs. Do not share a project password or API key with students.
 
 Email addresses are self-reported because email verification is disabled. Confirm
@@ -96,7 +96,7 @@ access. Approved learners still see only their own transcripts.
 
 Legacy per-user invitations and password setup remain supported, but newly invited
 users also need approval. The older local invitation helper is optional developer
-tooling; it is not needed for the mentor's shared-link workflow.
+tooling; it is not needed for the instructor's shared-link workflow.
 
 Classes, additional instructor roles, notifications, and full user administration
 are deferred. The restricted dashboard supports approval and session review.

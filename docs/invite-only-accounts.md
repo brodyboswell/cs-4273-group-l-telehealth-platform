@@ -1,8 +1,8 @@
 # Registration and individual invitations
 
-The project now uses a **shared registration link plus mentor approval**. Follow
-[the mentor approval guide](mentor-approval.md) for current setup and day-to-day
-instructions. The mentor does not need an invitation script or email service.
+The project now uses a **shared registration link plus instructor approval**. Follow
+[the instructor approval guide](mentor-approval.md) for current setup and day-to-day
+instructions. The instructor does not need an invitation script or email service.
 Public registration is enabled, email confirmation is disabled, and a database
 approval gate controls all practice/session access.
 
@@ -42,7 +42,7 @@ a password, the user reaches the approval check. Expired/used links show an erro
 and do not grant practice access. Legacy PKCE callbacks also route through the
 approval check. Old default fragment-token emails are not handled by these routes.
 
-These invitations create app accounts, not Supabase project memberships. Mentor
+These invitations create app accounts, not Supabase project memberships. Instructor
 project access for approving users/reviewing logs is a separate administrator task.
 
 References:

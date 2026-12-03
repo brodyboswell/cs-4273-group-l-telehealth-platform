@@ -51,11 +51,11 @@ The migration also checks completion inside the database append lock, preventing
 late writes after an end marker and making repeated End requests idempotent across
 server instances.
 
-## Mentor review through Supabase
+## Instructor review through Supabase
 
 A restricted [administrative dashboard](admin-dashboard.md) now provides approval
 and cross-learner session review for its configured account. Classes and additional
-instructor roles remain deferred. The mentor can review records through their own approved Supabase
+instructor roles remain deferred. The instructor can review records through their own approved Supabase
 project access. Project access is broader than a learner-history permission;
 assign it deliberately rather than sharing an account or an API key.
 

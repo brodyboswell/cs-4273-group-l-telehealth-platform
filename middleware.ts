@@ -72,7 +72,7 @@ export async function middleware(request: NextRequest) {
     }
     if (!approved) {
       const pending = isApi
-        ? NextResponse.json({ error: "Your account is awaiting mentor approval." }, { status: 403 })
+        ? NextResponse.json({ error: "Your account is awaiting instructor approval." }, { status: 403 })
         : NextResponse.redirect(new URL("/account/pending", request.url));
       response.cookies.getAll().forEach(cookie => pending.cookies.set(cookie));
       return noStore(pending);

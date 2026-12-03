@@ -82,16 +82,17 @@ function ActiveSessionShell({
   const activityPath = pathname.replace(`/practice/${sessionId}`, "/practice");
   const router = useRouter();
   const activityPage = ACTIVITY_ROUTES.has(activityPath);
-  const chatPage = activityPath === "/practice/chat";
-  const sideChatPage = activityPath === "/practice" || activityPage;
-  const [expandedChatPath, setExpandedChatPath] = useState<string | null>(null);
-  const mobileChatExpanded = sideChatPage && expandedChatPath === pathname;
+  const [expandedChatPath, setExpandedChatPath] = useState<string | null>(browserSession ? null : pathname);
+  const previousPath = useRef(pathname);
+  const chatContentRef = useRef<HTMLDivElement>(null);
+  const mobileChatExpanded = expandedChatPath === pathname;
   const chatTabRef = useRef<HTMLButtonElement>(null);
   const closeChatRef = useRef<HTMLButtonElement>(null);
-  const [voiceMode, setVoiceMode] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(!browserSession);
 
   useEffect(() => {
-    setExpandedChatPath(null);
+    if (previousPath.current !== pathname) setExpandedChatPath(null);
+    previousPath.current = pathname;
   }, [pathname]);
 
   function closeMobileChat() {
@@ -128,15 +129,17 @@ function ActiveSessionShell({
     return () => controller.abort();
   }, [router, sessionId]);
 
-  const activityPaneClassName = chatPage
-    ? "hidden"
-    : "session-activity-pane min-w-0 flex-1 overflow-hidden";
-  const chatSidebarClassName = chatPage
-    ? "min-h-0 min-w-0 flex-1"
-    : sideChatPage
-      ? `session-chat-sidebar min-h-0 min-w-0 border-l border-charcoal/10 ${mobileChatExpanded ? "mobile-chat-open" : ""}`
-      : "hidden";
-  const chatTabClassName = sideChatPage ? "session-chat-tab" : "hidden";
+  const activityPaneClassName = "session-activity-pane min-w-0 flex-1 overflow-hidden";
+  const chatSidebarClassName = `session-chat-sidebar min-h-0 min-w-0 border-l border-charcoal/10 ${mobileChatExpanded ? "mobile-chat-open" : ""}`;
+  const chatTabClassName = "session-chat-tab";
+
+  function openChat() {
+    setExpandedChatPath(pathname);
+    requestAnimationFrame(() => {
+      if (window.matchMedia("(max-width: 700px)").matches) closeChatRef.current?.focus();
+      else chatContentRef.current?.focus();
+    });
+  }
 
   return (
     <PracticeSessionProvider
@@ -146,99 +149,98 @@ function ActiveSessionShell({
         <ClientOpeningProvider key={sessionId} sessionId={sessionId}>
           <RoomStateProvider>
             <div className="relative flex h-dvh flex-col overflow-hidden bg-cream">
-            <SessionHeader />
-            <div className="session-room-body relative flex min-h-0 flex-1">
-              <FaceCams darkRail={activityPage} />
-              <main className={activityPaneClassName}>{children}</main>
-              <aside
-                className={chatSidebarClassName}
-                aria-label="Session chat"
-                onKeyDown={(event) => {
-                  if (mobileChatExpanded && event.key === "Escape") {
-                    closeMobileChat();
-                  }
-                }}
-              >
-                <button
-                  ref={chatTabRef}
-                  type="button"
-                  className={chatTabClassName}
-                  aria-label="Open session chat"
-                  aria-controls="session-chat-content"
-                  aria-expanded={mobileChatExpanded}
-                  onClick={() => {
-                    setExpandedChatPath(pathname);
-                    requestAnimationFrame(() => closeChatRef.current?.focus());
+              <SessionHeader />
+              <div className="session-room-body relative flex min-h-0 flex-1">
+                <FaceCams darkRail={activityPage} />
+                <main className={activityPaneClassName}>{children}</main>
+                <aside
+                  className={chatSidebarClassName}
+                  aria-label="Session chat"
+                  onKeyDown={(event) => {
+                    if (mobileChatExpanded && event.key === "Escape") {
+                      closeMobileChat();
+                    }
                   }}
                 >
-                  Chat
-                </button>
-                <div id="session-chat-content" className="session-chat-content">
-                  <div className="session-chat-mobile-header">
-                    <span>Session chat</span>
-                    <button
-                      ref={closeChatRef}
-                      type="button"
-                      onClick={closeMobileChat}
-                      aria-label="Close session chat"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  {/* Voice needs the server-side transcript files the agent writes
-                      to, so it is offered only in file storage mode. */}
-                  {!browserSession && (
-                    <div className="flex shrink-0 gap-1 border-b border-charcoal/10 bg-white px-3 pt-2">
+                  <button
+                    ref={chatTabRef}
+                    type="button"
+                    className={chatTabClassName}
+                    aria-label="Open session chat"
+                    aria-controls="session-chat-content"
+                    aria-expanded={mobileChatExpanded}
+                    onClick={() => {
+                      setExpandedChatPath(pathname);
+                      requestAnimationFrame(() => closeChatRef.current?.focus());
+                    }}
+                  >
+                    Chat
+                  </button>
+                  <div id="session-chat-content" ref={chatContentRef} tabIndex={-1} className="session-chat-content outline-none">
+                    <div className="session-chat-mobile-header">
+                      <span>Session chat</span>
                       <button
+                        ref={closeChatRef}
                         type="button"
-                        onClick={() => setVoiceMode(false)}
-                        aria-pressed={!voiceMode}
-                        className={`rounded-t-panel px-3 py-1.5 text-xs font-semibold ${
-                          voiceMode
-                            ? "text-charcoal/50 hover:text-charcoal"
-                            : "border-b-2 border-charcoal text-charcoal"
-                        }`}
+                        onClick={closeMobileChat}
+                        aria-label="Close session chat"
                       >
-                        Text
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setVoiceMode(true)}
-                        aria-pressed={voiceMode}
-                        className={`rounded-t-panel px-3 py-1.5 text-xs font-semibold ${
-                          voiceMode
-                            ? "border-b-2 border-charcoal text-charcoal"
-                            : "text-charcoal/50 hover:text-charcoal"
-                        }`}
-                      >
-                        Voice
+                        Close
                       </button>
                     </div>
-                  )}
-                  {/* Both panels mount together and voice mode is hidden rather than
-                      unmounted, so an in-progress call survives a tab switch; stopping
-                      it is an explicit "End voice session" action in VoicePanel. */}
-                  <div className={voiceMode ? "hidden" : "contents"}>
-                    <ChatPanel
-                      sessionId={sessionId}
-                      userId={userId}
-                      browserSession={browserSession}
-                      compact={sideChatPage}
-                    />
-                  </div>
-                  {!browserSession && (
-                    <div className={voiceMode ? "contents" : "hidden"}>
-                      <VoicePanel
+                    {/* Voice requires a server-authoritative transcript (Supabase or files). */}
+                    {!browserSession && (
+                      <div className="flex shrink-0 gap-1 border-b border-charcoal/10 bg-white px-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setVoiceMode(false)}
+                          aria-pressed={!voiceMode}
+                          className={`rounded-t-panel px-3 py-1.5 text-xs font-semibold ${
+                            voiceMode
+                              ? "text-charcoal/50 hover:text-charcoal"
+                              : "border-b-2 border-charcoal text-charcoal"
+                          }`}
+                        >
+                          Text
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVoiceMode(true)}
+                          aria-pressed={voiceMode}
+                          className={`rounded-t-panel px-3 py-1.5 text-xs font-semibold ${
+                            voiceMode
+                              ? "border-b-2 border-charcoal text-charcoal"
+                              : "text-charcoal/50 hover:text-charcoal"
+                          }`}
+                        >
+                          Voice
+                        </button>
+                      </div>
+                    )}
+                    {/* Keep drafts mounted. Text mode stops voice capture so typed and
+                        spoken turns do not compete for the same conversation. */}
+                    <div className={voiceMode ? "hidden" : "contents"}>
+                      <ChatPanel
                         sessionId={sessionId}
-                        personaName={client.name}
-                        onEnded={() => setVoiceMode(false)}
+                        userId={userId}
+                        browserSession={browserSession}
+                        compact
+                        active={!voiceMode}
                       />
                     </div>
-                  )}
-                </div>
-              </aside>
-            </div>
-            <SessionToolbar />
+                    {!browserSession && (
+                      <div className={voiceMode ? "contents" : "hidden"}>
+                        <VoicePanel
+                          sessionId={sessionId}
+                          personaName={client.name}
+                          active={voiceMode}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </aside>
+              </div>
+              <SessionToolbar onOpenChat={openChat} />
             </div>
           </RoomStateProvider>
         </ClientOpeningProvider>

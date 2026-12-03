@@ -44,19 +44,6 @@ function ToolbarLink({
   );
 }
 
-function ToolbarItem({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span
-      aria-label={label}
-      title={label}
-      className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal"
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </span>
-  );
-}
-
 function Divider() {
   return (
     <div className="mx-1 h-6 w-px shrink-0 bg-charcoal/15" aria-hidden="true" />
@@ -90,7 +77,7 @@ function ClientControlToggle() {
   );
 }
 
-export function SessionToolbar() {
+export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
   const router = useRouter();
   const { sessionId, practicePath, browserSession, userId } =
     usePracticeSession();
@@ -182,18 +169,6 @@ export function SessionToolbar() {
           />
           <Divider />
           <ClientControlToggle />
-          <Divider />
-          <Link
-            href={practicePath}
-            aria-label="Activities"
-            title="Activities"
-            className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70"
-          >
-            <Icon name="activities" />
-            <span className="hidden sm:inline">Activities</span>
-          </Link>
-          <Divider />
-          <ToolbarItem icon={<Icon name="camera" />} label="Snapshot" />
         </div>
 
         {error && (
@@ -202,11 +177,10 @@ export function SessionToolbar() {
           </p>
         )}
         <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
-          <ToolbarLink
-            href={`${practicePath}/chat`}
-            icon={<Icon name="chat" />}
-            label="Chat"
-          />
+          <button type="button" onClick={onOpenChat} aria-label="Open session chat" aria-controls="session-chat-content" title="Chat" className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
+            <Icon name="chat" />
+            <span className="hidden sm:inline">Chat</span>
+          </button>
           <button
             type="button"
             onClick={requestFeedback}

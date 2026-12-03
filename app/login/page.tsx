@@ -21,12 +21,12 @@ export default async function LoginPage({
         {confirmation === "failed" && (
           <p role="alert" className="mt-4 text-sm text-terracotta">
             We couldn&apos;t finish signing you in from that confirmation link.
-            Try logging in below, or contact your mentor for help.
+            Try logging in below, or contact your instructor for help.
           </p>
         )}
         {invitation === "failed" && (
           <p role="alert" className="mt-4 text-sm text-terracotta">
-            This invitation is invalid or has expired. Contact your mentor for a new invitation.
+            This invitation is invalid or has expired. Contact your instructor for a new invitation.
           </p>
         )}
         {(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ? (

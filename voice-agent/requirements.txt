@@ -2,7 +2,7 @@
 # Versions are pinned to what was tested, so a hosted build matches local.
 # Install with:   pip install -r requirements.txt   (inside voice-agent/.venv)
 #
-# livekit-agents: the mentor's open-source framework (livekit/agents on GitHub).
+# livekit-agents: the instructor's open-source framework (livekit/agents on GitHub).
 # livekit-plugins-anthropic: lets the agent use the same Claude models the
 #   text chat already uses, via ANTHROPIC_API_KEY. STT/TTS come from LiveKit
 #   Inference (bundled in livekit-agents, no extra package needed).

@@ -63,7 +63,7 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 | Tailwind CSS | 3.x | Existing visual system |
 | Excalidraw | 0.18.1 | Drop-in client-side whiteboard editor |
 | livekit-client / livekit-server-sdk | 2.x | Browser realtime voice connection + server-side join tokens |
-| livekit-agents (Python, `voice-agent/`) | 1.8.x | Realtime voice agent framework (mentor-provided open source) |
+| livekit-agents (Python, `voice-agent/`) | 1.8.x | Realtime voice agent framework (instructor-provided open source) |
 
 ---
 
@@ -120,6 +120,51 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 ## Decisions & Gotchas Log
 
 *Append-only. Add new entries at the top.*
+
+**2026-12-03 — Restore functional client control**
+Context: The user clarified that JP's functional client-control work should remain visible after the merge.
+Decision: Restore JP's toolbar toggle and its ClientOpening controller binding. Preserve voice defaults and the Chat side-panel callback; other removed toolbar items remain absent.
+Rationale: The toggle now enables and disables real client-initiated activity opening rather than serving as a placeholder. This supersedes the prior decision to hide it.
+
+---
+
+**2026-12-03 — Combine client-opening and session interface changes**
+Context: Main added client-initiated activity opening while the session interface branch changed voice defaults and toolbar navigation.
+Decision: Preserve ClientOpeningProvider and opening-event/follow-up state alongside voice-mode refresh state and the onOpenChat toolbar callback. Background transcript refresh waits for opening-event writes. Keep the removed toolbar controls hidden, with the existing opening controller default enabled.
+Rationale: Retains both activity-opening behavior and the updated session interface without restoring removed placeholder controls.
+
+---
+
+**2026-12-03 — Default voice and keep chat beside activities**
+Context: Voice and text should continue the same conversation, and Chat should open beside the current activity.
+Decision: Default server-backed sessions to Voice with an automatic connection attempt, reload saved history on mode changes, disconnect and release the microphone in Text, and change the toolbar Chat control to open the drawer without navigation. Legacy full-screen chat URLs redirect to the welcome room. Guard cancelled connection attempts and late room events.
+Rationale: Keeps activities visible and prevents hidden voice capture while typing, using the existing shared transcript and agent priming.
+Gotcha: Browsers may require microphone permission or a retry gesture. Spoken turns are saved asynchronously by the agent, and production speech requires a healthy separately hosted agent. Browser-only storage remains text-only.
+
+---
+
+**2026-12-03 — Use instructor terminology**
+Context: The project uses instructor as the name for the person who approves learner access.
+Decision: Use instructor in application messages, current documentation, and test descriptions. Existing migration filenames, documentation URLs, and historical decision entries remain stable.
+Rationale: Keeps terminology consistent without changing applied migration identity or historical records.
+
+---
+
+**2026-12-03 — Edit account approval from the dashboard**
+Context: The administrator needs to withdraw and restore practice access and share registration instructions.
+Decision: Add boolean-only, same-origin administrator PATCH updates for account approval, confirmation before removal, a self-removal guard, and a copyable reusable production signup link.
+Rationale: Reuses the existing approval gate and database grants without deleting accounts or saved sessions.
+Gotcha: Withdrawal blocks subsequent authenticated practice requests and new voice tokens; an active LiveKit call must be ended separately. Approval changes are not separately audit-logged.
+
+---
+
+**2026-12-03 — Isolate unsupported admin session records**
+Context: Production `/admin/sessions` failed because the list eagerly validated every complete transcript and one unsupported/invalid record threw for the entire page.
+Decision: Build administrative list summaries from stable table metadata, mark unsupported records for review, and retain strict validation when opening/downloading a transcript. Verify JSON/table session and owner identity. Show a specific review notice for unreadable records and a clearer empty pending-account state with a link to all accounts.
+Rationale: One old record must not hide valid sessions or silently disappear; no unvalidated content is treated as a current transcript.
+Gotcha: This does not repair stored data or require a database migration. Project administrators must inspect flagged records before deciding whether a format migration is appropriate.
+
+---
 
 **2026-12-03 — Restricted administrative dashboard**
 Context: The user wants account approvals and learner session review accessible only to the existing devacc@example.com account.

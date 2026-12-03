@@ -28,7 +28,7 @@ function middlewareRequest(path: string) {
   return new NextRequest(`http://localhost${path}`, { headers: { cookie: `sb-test-auth-token=base64-${value}` } });
 }
 
-describe("mentor approval", () => {
+describe("instructor approval", () => {
   it("registers with no role metadata and routes new sessions to the pending screen", async context => {
     context.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
       assert.equal(new URL(input).pathname, "/auth/v1/signup");

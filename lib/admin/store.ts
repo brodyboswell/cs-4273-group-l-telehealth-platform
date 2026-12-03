@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminDatabase } from "@/lib/supabase/admin";
 import type { Transcript } from "@/lib/chat/types";
-import { isRecord, isTranscript } from "@/lib/chat/validation";
+import { isRecord, isTranscript, isValidSessionId } from "@/lib/chat/validation";
 
 export interface AdminAccount {
   userId: string;
@@ -18,6 +18,7 @@ export interface AdminSession {
   learnerEmail: string;
   createdAt: string;
   endedAt?: string;
+  unavailable?: boolean;
 }
 export interface AccountFilters {
   offset: number;
@@ -25,6 +26,8 @@ export interface AccountFilters {
   search: string;
   status: "pending" | "approved" | "all";
 }
+
+export class UnsupportedSessionError extends Error {}
 
 export function createAdminStore(client: SupabaseClient) {
   async function emails(ownerIds: string[]): Promise<Map<string, string>> {
@@ -34,9 +37,15 @@ export function createAdminStore(client: SupabaseClient) {
     return new Map((data ?? []).map(row => [row.user_id, row.email]));
   }
   function transcriptFromRow(row: unknown): Transcript {
-    if (!isRecord(row) || !isTranscript(row.data) || (row.data.ownerId ?? null) !== row.owner_id)
-      throw new Error("A saved session is invalid.");
+    if (!isRecord(row) || !isTranscript(row.data) || row.data.sessionId !== row.session_id || (row.data.ownerId ?? null) !== row.owner_id)
+      throw new UnsupportedSessionError("This saved session has an unsupported or invalid format.");
     return row.data;
+  }
+  async function setAccountApproval(userId: string, approved: boolean): Promise<boolean> {
+    const { data, error } = await client.from("account_access").update({ approved })
+      .eq("user_id", userId).select("user_id").maybeSingle();
+    if (error) throw new Error("Could not update account access.");
+    return data !== null;
   }
   return {
     async listAccounts(filters: AccountFilters): Promise<AdminAccount[]> {
@@ -48,28 +57,38 @@ export function createAdminStore(client: SupabaseClient) {
       if (error) throw new Error("Could not load accounts.");
       return (data ?? []).map(row => ({ userId: row.user_id, email: row.email, approved: row.approved, createdAt: row.created_at }));
     },
-    async approveAccount(userId: string): Promise<boolean> {
-      const { data, error } = await client.from("account_access").update({ approved: true })
-        .eq("user_id", userId).select("user_id").maybeSingle();
-      if (error) throw new Error("Could not approve this account.");
-      return data !== null;
-    },
+    approveAccount: (userId: string) => setAccountApproval(userId, true),
+    setAccountApproval,
     async listSessions(filters: { offset: number; limit: number; ownerId?: string }): Promise<AdminSession[]> {
-      let query = client.from("practice_transcripts").select("data,owner_id")
+      let query = client.from("practice_transcripts").select("session_id,data,owner_id,created_at")
         .order("updated_at", { ascending: false }).order("session_id", { ascending: false });
       if (filters.ownerId) query = query.eq("owner_id", filters.ownerId);
       const { data, error } = await query.range(filters.offset, filters.offset + filters.limit - 1);
       if (error) throw new Error("Could not load sessions.");
-      const transcripts = (data ?? []).map(transcriptFromRow);
-      const owners = await emails(transcripts.flatMap(t => t.ownerId ? [t.ownerId] : []));
-      return transcripts.map(t => ({
-        sessionId: t.sessionId, name: t.name || `Practice with ${t.personaName}`, personaName: t.personaName,
-        ownerId: t.ownerId, learnerEmail: t.ownerId ? owners.get(t.ownerId) || t.ownerId : "Legacy account",
-        createdAt: t.createdAt, endedAt: t.endedAt,
-      }));
+      // List from table metadata so one unsupported transcript cannot hide other sessions.
+      // Full transcript validation remains mandatory when opening or downloading a record.
+      const rows = data ?? [];
+      const owners = await emails(rows.flatMap(row => typeof row.owner_id === "string" ? [row.owner_id] : []));
+      return rows.map(row => {
+        if (!isValidSessionId(row.session_id) || typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at)))
+          throw new Error("Saved session metadata is unavailable.");
+        let transcript: Transcript | null = null;
+        try { transcript = transcriptFromRow(row); }
+        catch (error) { if (!(error instanceof UnsupportedSessionError)) throw error; }
+        const ownerId = typeof row.owner_id === "string" ? row.owner_id : undefined;
+        return {
+          sessionId: row.session_id,
+          name: transcript ? transcript.name || `Practice with ${transcript.personaName}` : "Session needs review",
+          personaName: transcript?.personaName ?? "Unavailable",
+          ownerId, learnerEmail: ownerId ? owners.get(ownerId) || ownerId : "Legacy account",
+          createdAt: transcript?.createdAt ?? row.created_at, endedAt: transcript?.endedAt,
+          unavailable: transcript === null,
+        };
+      });
     },
+
     async readSession(sessionId: string): Promise<{ transcript: Transcript; learnerEmail: string } | null> {
-      const { data, error } = await client.from("practice_transcripts").select("data,owner_id")
+      const { data, error } = await client.from("practice_transcripts").select("session_id,data,owner_id,created_at")
         .eq("session_id", sessionId).maybeSingle();
       if (error) throw new Error("Could not load this session.");
       if (!data) return null;
@@ -84,6 +103,7 @@ export function createAdminStore(client: SupabaseClient) {
 export const adminData = {
   listAccounts: (filters: AccountFilters) => createAdminStore(adminDatabase()).listAccounts(filters),
   approveAccount: (userId: string) => createAdminStore(adminDatabase()).approveAccount(userId),
+  setAccountApproval: (userId: string, approved: boolean) => createAdminStore(adminDatabase()).setAccountApproval(userId, approved),
   listSessions: (filters: { offset: number; limit: number; ownerId?: string }) => createAdminStore(adminDatabase()).listSessions(filters),
   readSession: (sessionId: string) => createAdminStore(adminDatabase()).readSession(sessionId),
 };
