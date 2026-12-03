@@ -121,6 +121,14 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-03 — Invitation-only learner accounts**
+Context: The team wants account creation and administration through Supabase dashboard invitations, while preserving app login, sign-out, and learner history.
+Decision: Remove public signup UI/helper; old signup URLs redirect to login. Add a non-consuming invitation landing page, same-origin POST verification using Supabase's invite token type, and authenticated password setup. Keep legacy PKCE callbacks. Supply the Invite user email template and administrator setup guide.
+Rationale: Administrators invite users without exposing an admin key or invitation-sending endpoint in the app. Explicit acceptance avoids consuming tokens during GET prefetches.
+Gotcha: Disable public signups in Supabase Auth and configure the Invite user email template plus origin-only Site URL before sending invitations. Code changes alone do not enforce provider-side invite-only registration. Existing users and logs are preserved; this does not introduce class/admin roles.
+
+---
+
 **2026-12-03 — Learner session history and saved feedback**
 Context: Learners need to revisit transcripts and their original end-session feedback; the mentor will review records through Supabase while class-based roles remain deferred.
 Decision: Replace session-log placeholders with paginated owned history and read-only details/downloads. Save generated reports separately in `practice_feedback` (or a local feedback subdirectory), keyed by the exact transcript hash, with rubric/model/time provenance and the assessed entry boundary. Reuse the existing feedback body without changing the end-session dialog. Add a database completion guard so appends cannot cross the end marker on another server.

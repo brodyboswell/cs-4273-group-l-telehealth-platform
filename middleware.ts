@@ -11,10 +11,19 @@ export async function middleware(request: NextRequest) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
+  if (request.nextUrl.pathname === "/signup") {
+    const retiredSignup = NextResponse.redirect(new URL("/login", request.url));
+    retiredSignup.headers.set("Cache-Control", "private, no-store");
+    return retiredSignup;
+  }
   const isApi = request.nextUrl.pathname.startsWith("/api/");
-  const isAuthPage = request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/signup";
+  const isAuthPage = ["/login", "/auth/callback", "/auth/invite", "/auth/invite/accept"].includes(request.nextUrl.pathname);
   const noStore = (result: NextResponse) => {
     result.headers.set("Cache-Control", "private, no-store");
+    if (request.nextUrl.pathname.startsWith("/auth/")) {
+      result.headers.set("Referrer-Policy", "no-referrer");
+      result.headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
     return result;
   };
 
@@ -49,5 +58,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/signup", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
+  matcher: ["/login", "/signup", "/auth/:path*", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
 };

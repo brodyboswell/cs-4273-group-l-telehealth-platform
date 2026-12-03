@@ -8,9 +8,9 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ confirmation?: string }>;
+  searchParams: Promise<{ confirmation?: string; invitation?: string }>;
 }) {
-  const { confirmation } = await searchParams;
+  const { confirmation, invitation } = await searchParams;
   return (
     <main className="flex min-h-full items-center justify-center bg-cream px-4 py-12">
       <div className="w-full max-w-sm rounded-panel border border-charcoal/15 bg-white p-8 shadow-sm">
@@ -21,8 +21,12 @@ export default async function LoginPage({
         {confirmation === "failed" && (
           <p role="alert" className="mt-4 text-sm text-terracotta">
             We couldn&apos;t finish signing you in from that confirmation link.
-            Try logging in below if your email was confirmed. Otherwise, create
-            an account again to request a new link and open it in the same browser.
+            Try logging in below, or contact your instructor for help.
+          </p>
+        )}
+        {invitation === "failed" && (
+          <p role="alert" className="mt-4 text-sm text-terracotta">
+            This invitation is invalid or has expired. Contact your instructor for a new invitation.
           </p>
         )}
         {(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ? (
