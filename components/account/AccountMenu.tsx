@@ -5,10 +5,27 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/auth/supabaseAuth";
 import { Icon } from "@/components/ui/Icon";
+import { useAccountName } from "./AccountName";
+
+const MENU_LINKS = [
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/sessions/new", label: "Create a practice session" },
+  { href: "/clients", label: "My Clients" },
+  { href: "/students", label: "Students" },
+  { href: "/sessions", label: "Session logs" },
+  { href: "/settings", label: "Settings" },
+];
+
+function isCurrentLink(href: string, pathname: string): boolean {
+  // Individual session logs live under /sessions/<id>, but /sessions/new is session setup.
+  if (href === "/sessions") return pathname === "/sessions" || (pathname.startsWith("/sessions/") && pathname !== "/sessions/new");
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function AccountMenu() {
   const router = useRouter();
   const pathname = usePathname();
+  const accountName = useAccountName();
   const details = useRef<HTMLDetailsElement>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [pending, setPending] = useState(false);
@@ -63,8 +80,10 @@ export function AccountMenu() {
       }}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-panel border border-charcoal/15 bg-white px-3 py-2 text-sm font-medium text-charcoal hover:bg-sage/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage [&::-webkit-details-marker]:hidden">
-        <Icon name="person" />
-        <span>Account</span>
+        <Icon name="person" className="shrink-0" />
+        <span className="max-w-[10rem] truncate sm:max-w-[16rem]" title={accountName ?? undefined}>
+          {accountName ?? "Account"}
+        </span>
         <span aria-hidden="true" className="text-xs text-charcoal/60">
           ⌄
         </span>
@@ -74,26 +93,27 @@ export function AccountMenu() {
         className="absolute right-0 top-full z-50 mt-2 w-56 rounded-panel border border-charcoal/15 bg-white p-2 shadow-lg"
       >
         <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-charcoal/50">
-          Your practice
+          Educator
         </p>
-        <Link
-          href="/sessions/new"
-          className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15"
-        >
-          Start a session
-        </Link>
-        <Link
-          href="/sessions"
-          aria-current={pathname === "/sessions" || (pathname.startsWith("/sessions/") && pathname !== "/sessions/new") ? "page" : undefined}
-          className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15"
-        >
-          Session logs
-        </Link>
-        {isAdmin && <Link
-          href="/admin"
-          aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-          className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15"
-        >Administration</Link>}
+        {MENU_LINKS.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            aria-current={isCurrentLink(link.href, pathname) ? "page" : undefined}
+            className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15 aria-[current=page]:font-semibold"
+          >
+            {link.label}
+          </Link>
+        ))}
+        {isAdmin && (
+          <Link
+            href="/admin"
+            aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+            className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15 aria-[current=page]:font-semibold"
+          >
+            Administration
+          </Link>
+        )}
         <div className="my-1 border-t border-charcoal/10" />
         <button
           type="button"

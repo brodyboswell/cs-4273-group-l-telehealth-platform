@@ -17,7 +17,6 @@ import {
   CLIENT_GENDERS,
   EMPTY_CLIENT_PROFILE_DRAFT,
   MAX_CLIENT_NAME_LENGTH,
-  MAX_CLIENT_SCENARIO_LENGTH,
   CLIENT_AVATAR_LABELS,
   CLIENT_AVATARS,
   isClientAvatarFor,
@@ -28,6 +27,7 @@ import {
   type ClientProfile,
   type ClientProfileDraft,
   type ClientProfileErrors,
+  type VirtualClient,
 } from "@/lib/chat/clientProfile";
 import {
   isRecord,
@@ -35,39 +35,126 @@ import {
   isValidSessionId,
   MAX_SESSION_NAME_LENGTH,
 } from "@/lib/chat/validation";
+import { saveClientAction } from "@/lib/educator/actions";
+import {
+  clearTestClient,
+  readTestClient,
+  rememberTestClient,
+} from "@/lib/educator/testClient";
+import type { SavedClient } from "@/lib/educator/validation";
 
 const INPUT_CLASS =
   "mt-1.5 min-h-11 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-base outline-none sm:text-sm placeholder:text-charcoal/45 focus:border-sage focus:ring-2 focus:ring-sage/30 disabled:opacity-60 aria-[invalid=true]:border-terracotta";
 const PRIMARY_BUTTON_CLASS =
   "flex min-h-11 w-full items-center justify-center gap-2 rounded-panel bg-charcoal px-4 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:cursor-wait disabled:opacity-70";
+const SECONDARY_BUTTON_CLASS =
+  "flex min-h-11 w-full items-center justify-center gap-2 rounded-panel border border-charcoal/20 bg-white px-4 py-3 text-sm font-semibold text-charcoal transition hover:bg-sage/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:opacity-60";
 
-export function StartSessionForm() {
-  const [draft, setDraft] = useState<ClientProfileDraft>(
-    EMPTY_CLIENT_PROFILE_DRAFT,
+export function draftFromClient(client: VirtualClient): ClientProfileDraft {
+  return {
+    name: client.name,
+    gender: client.gender,
+    age: String(client.age),
+    scenario: client.scenario,
+    avatar: client.avatar,
+  };
+}
+
+type Stage =
+  | { kind: "edit" }
+  | { kind: "test"; client: ClientProfile; savedClientId: string | null }
+  | { kind: "tested"; client: VirtualClient; sessionId: string };
+
+export function StartSessionForm({
+  savedClient = null,
+  testedSessionId = null,
+}: {
+  /** Opens straight to the test step for a client from My Clients. */
+  savedClient?: SavedClient | null;
+  /** The test session that just ended, so its client can be saved. */
+  testedSessionId?: string | null;
+}) {
+  const router = useRouter();
+  const [draft, setDraft] = useState<ClientProfileDraft>(() =>
+    savedClient ? draftFromClient(savedClient) : EMPTY_CLIENT_PROFILE_DRAFT,
   );
-  const [client, setClient] = useState<ClientProfile | null>(null);
+  const [stage, setStage] = useState<Stage>(() =>
+    savedClient
+      ? {
+          kind: "test",
+          client: {
+            name: savedClient.name,
+            gender: savedClient.gender,
+            age: savedClient.age,
+            scenario: savedClient.scenario,
+            avatar: savedClient.avatar,
+          },
+          savedClientId: savedClient.id,
+        }
+      : { kind: "edit" },
+  );
   // Kept separately from a manual choice so returning to Random doesn't reuse the manual pick.
   const [randomAvatar, setRandomAvatar] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  function confirmClient(profile: ClientProfile) {
-    if (!profile.avatar)
-      setRandomAvatar((current) => pickClientAvatar(profile.gender, current));
-    setClient(profile);
+  useEffect(() => {
+    if (!testedSessionId) return;
+    const record = readTestClient(testedSessionId);
+    if (!record || record.savedClientId) return;
+    setDraft(draftFromClient(record.client));
+    setRandomAvatar(record.client.avatar);
+    setStage({ kind: "tested", client: record.client, sessionId: testedSessionId });
+  }, [testedSessionId]);
+
+  function resolveAvatar(profile: ClientProfile): string {
+    if (profile.avatar) return profile.avatar;
+    const avatar = pickClientAvatar(profile.gender, randomAvatar);
+    setRandomAvatar(avatar);
+    return avatar;
   }
 
-  const avatar = client?.avatar ?? randomAvatar;
+  async function save(client: VirtualClient, testSessionId?: string) {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const result = await saveClientAction(client);
+      if (!result.ok) throw new Error(result.message);
+      if (testSessionId) clearTestClient(testSessionId);
+      router.push(`/clients?saved=${encodeURIComponent(result.id)}`);
+      router.refresh();
+    } catch (error) {
+      setSaveError(
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not save this client. Please try again.",
+      );
+      setSaving(false);
+    }
+  }
+
+  function leaveTested(next: Stage) {
+    if (stage.kind === "tested") clearTestClient(stage.sessionId);
+    router.replace("/sessions/new");
+    setSaveError(null);
+    setStage(next);
+  }
+
+  const testAvatar =
+    stage.kind === "test" ? (stage.client.avatar ?? randomAvatar) : null;
 
   return (
     <main className="mx-auto grid w-full max-w-6xl items-stretch gap-6 px-4 py-6 sm:px-6 lg:grid-cols-2 lg:gap-8 lg:py-8">
       <section className="flex min-w-0 flex-col lg:rounded-panel lg:border lg:border-charcoal/15 lg:bg-white lg:p-6">
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-charcoal/60">
-          Your practice space
+          Educator workspace
         </p>
         <h1 className="max-w-md text-3xl font-semibold tracking-tight sm:text-4xl lg:text-3xl">
-          Start a practice session
+          Create a practice session
         </h1>
         <p className="mt-3 max-w-md text-sm leading-relaxed text-charcoal/70">
-          Practice interviewing with a virtual client, at your own pace.
+          Build a virtual client and scenario, test it by playing the clinician
+          yourself, then save it to My Clients to assign to students.
         </p>
         <div className="relative mt-5 hidden min-h-64 flex-1 overflow-hidden rounded-panel border border-charcoal/10 bg-[#eae5da] lg:block">
           <Image
@@ -80,48 +167,103 @@ export function StartSessionForm() {
           />
         </div>
         <Link
-          href="/sessions"
+          href="/clients"
           className="mt-5 inline-flex items-center gap-2 text-sm font-medium underline decoration-charcoal/30 underline-offset-4 hover:decoration-charcoal"
         >
-          Session logs <span aria-hidden="true">→</span>
+          Go to My Clients <span aria-hidden="true">→</span>
         </Link>
       </section>
 
-      {client && avatar ? (
+      {stage.kind === "tested" ? (
+        <TestedStep
+          client={stage.client}
+          pending={saving}
+          error={saveError}
+          onSave={() => save(stage.client, stage.sessionId)}
+          onEdit={() => leaveTested({ kind: "edit" })}
+          onTestAgain={() =>
+            leaveTested({ kind: "test", client: stage.client, savedClientId: null })
+          }
+          onDiscard={() => {
+            setDraft(EMPTY_CLIENT_PROFILE_DRAFT);
+            setRandomAvatar(null);
+            leaveTested({ kind: "edit" });
+          }}
+        />
+      ) : stage.kind === "test" && testAvatar ? (
         <SessionDetailsStep
-          client={client}
-          avatar={avatar}
-          onBack={() => setClient(null)}
+          client={stage.client}
+          avatar={testAvatar}
+          savedClientId={stage.savedClientId}
+          onBack={() =>
+            stage.savedClientId ? router.push("/clients") : setStage({ kind: "edit" })
+          }
         />
       ) : (
         <ClientCustomizationStep
           draft={draft}
           onChange={setDraft}
-          onNext={confirmClient}
+          eyebrow="Step 1 of 2"
+          heading="Create your virtual client"
+          description="Describe the client and the scenario your students will practice."
+          pending={saving}
+          error={saveError}
+          actions={[
+            { id: "test", label: "Test client", primary: true },
+            { id: "save", label: "Save to My Clients", pendingLabel: "Saving…" },
+          ]}
+          onSubmit={(profile, intent) => {
+            const avatar = resolveAvatar(profile);
+            if (intent === "save") save({ ...profile, avatar });
+            else setStage({ kind: "test", client: { ...profile, avatar }, savedClientId: null });
+          }}
         />
       )}
     </main>
   );
 }
 
-function StepLabel({ step }: { step: 1 | 2 }) {
+function StepLabel({ children }: { children: ReactNode }) {
   return (
     <p className="text-xs font-semibold uppercase tracking-wider text-charcoal/60">
-      Step {step} of 2
+      {children}
     </p>
   );
 }
 
-function ClientCustomizationStep({
+export interface ClientFormAction {
+  id: string;
+  label: string;
+  primary?: boolean;
+  pendingLabel?: string;
+}
+
+export function ClientCustomizationStep({
   draft,
   onChange,
-  onNext,
+  onSubmit,
+  actions,
+  eyebrow,
+  heading,
+  description,
+  pending = false,
+  error = null,
+  footer,
 }: {
   draft: ClientProfileDraft;
   onChange: (draft: ClientProfileDraft) => void;
-  onNext: (client: ClientProfile) => void;
+  onSubmit: (client: ClientProfile, intent: string) => void;
+  /** The first action is used when the form is submitted with Enter. */
+  actions: ClientFormAction[];
+  eyebrow?: string;
+  heading: string;
+  description: string;
+  pending?: boolean;
+  error?: string | null;
+  footer?: ReactNode;
 }) {
   const [errors, setErrors] = useState<ClientProfileErrors>({});
+  const [intent, setIntent] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   function update(field: keyof ClientProfileDraft, value: string) {
@@ -136,11 +278,17 @@ function ClientCustomizationStep({
     if (errors[field]) setErrors({ ...errors, [field]: undefined });
   }
 
-  function next(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const chosen =
+      submitter instanceof HTMLButtonElement && submitter.value
+        ? submitter.value
+        : actions[0].id;
     const result = parseClientProfile(draft);
     if (result.ok) {
-      onNext(result.profile);
+      setIntent(chosen);
+      onSubmit(result.profile, chosen);
       return;
     }
     setErrors(result.errors);
@@ -158,17 +306,14 @@ function ClientCustomizationStep({
     <form
       ref={formRef}
       noValidate
-      onSubmit={next}
+      onSubmit={submit}
+      aria-busy={pending}
       className="min-w-0 overflow-hidden rounded-panel border border-charcoal/15 bg-white shadow-sm"
     >
       <div className="border-b border-charcoal/10 bg-sage/15 px-5 py-4 sm:px-6">
-        <StepLabel step={1} />
-        <h2 className="mt-1 text-xl font-semibold sm:text-2xl">
-          Create your virtual client
-        </h2>
-        <p className="mt-1 text-sm text-charcoal/70">
-          Describe who you&apos;d like to practice with.
-        </p>
+        {eyebrow && <StepLabel>{eyebrow}</StepLabel>}
+        <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{heading}</h2>
+        <p className="mt-1 text-sm text-charcoal/70">{description}</p>
       </div>
       <div className="space-y-4 p-5 sm:p-6">
         <Field
@@ -255,28 +400,139 @@ function ClientCustomizationStep({
           id="client-scenario"
           label="Scenario"
           error={errors.scenario}
-          help="In a sentence or two, describe what brings your client to therapy."
-          counter={`${draft.scenario.length}/${MAX_CLIENT_SCENARIO_LENGTH}`}
         >
           <textarea
             id="client-scenario"
             name="scenario"
             value={draft.scenario}
             onChange={(event) => update("scenario", event.target.value)}
-            maxLength={MAX_CLIENT_SCENARIO_LENGTH}
             rows={3}
             placeholder="e.g., Just started middle school and is having trouble making friends. Feels like teachers treat them unfairly."
             aria-invalid={Boolean(errors.scenario)}
             aria-describedby="client-scenario-help"
-            className={`${INPUT_CLASS} resize-none leading-relaxed`}
+            className={`${INPUT_CLASS} resize-y leading-relaxed`}
           />
         </Field>
 
-        <button type="submit" className={PRIMARY_BUTTON_CLASS}>
-          Next <span aria-hidden="true">→</span>
-        </button>
+        {error && (
+          <p
+            role="alert"
+            className="rounded-panel border border-terracotta/40 bg-terracotta/10 p-3 text-sm"
+          >
+            {error}
+          </p>
+        )}
+
+        {/* Primary action comes first in the DOM so Enter triggers it. */}
+        <div className="flex flex-col gap-3 sm:flex-row-reverse">
+          {actions.map((action) => (
+            <button
+              key={action.id}
+              type="submit"
+              value={action.id}
+              disabled={pending}
+              className={action.primary ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS}
+            >
+              {pending && intent === action.id && action.pendingLabel
+                ? action.pendingLabel
+                : action.label}
+              {action.primary && <span aria-hidden="true">→</span>}
+            </button>
+          ))}
+        </div>
+        {footer}
       </div>
     </form>
+  );
+}
+
+function TestedStep({
+  client,
+  pending,
+  error,
+  onSave,
+  onEdit,
+  onTestAgain,
+  onDiscard,
+}: {
+  client: VirtualClient;
+  pending: boolean;
+  error: string | null;
+  onSave: () => void;
+  onEdit: () => void;
+  onTestAgain: () => void;
+  onDiscard: () => void;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  return (
+    <section
+      aria-busy={pending}
+      className="min-w-0 overflow-hidden rounded-panel border border-charcoal/15 bg-white shadow-sm"
+    >
+      <div className="flex items-start gap-4 border-b border-charcoal/10 bg-sage/15 px-5 py-4 sm:px-6">
+        <Image
+          src={client.avatar}
+          alt=""
+          width={64}
+          height={64}
+          className="h-16 w-16 shrink-0 rounded-full border border-charcoal/15 bg-cream"
+        />
+        <div className="min-w-0 flex-1">
+          <StepLabel>Testing complete</StepLabel>
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="mt-1 break-words text-2xl font-semibold outline-none"
+          >
+            Save {client.name} to My Clients?
+          </h2>
+          <p className="mt-1 text-sm text-charcoal/70">
+            Age {client.age}
+            {client.gender !== "Prefer not to say" && ` · ${client.gender}`}
+          </p>
+          <p className="mt-2 break-words text-sm leading-relaxed text-charcoal/80">
+            {client.scenario}
+          </p>
+        </div>
+      </div>
+      <div className="space-y-3 p-6 sm:p-8">
+        <p className="text-sm leading-relaxed text-charcoal/75">
+          Save this client so you can assign it to students, or keep refining
+          the scenario and test again.
+        </p>
+        {error && (
+          <p
+            role="alert"
+            className="rounded-panel border border-terracotta/40 bg-terracotta/10 p-3 text-sm"
+          >
+            {error}
+          </p>
+        )}
+        <button type="button" onClick={onSave} disabled={pending} className={PRIMARY_BUTTON_CLASS}>
+          {pending ? "Saving…" : "Save to My Clients"}
+        </button>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button type="button" onClick={onEdit} disabled={pending} className={SECONDARY_BUTTON_CLASS}>
+            Edit client
+          </button>
+          <button type="button" onClick={onTestAgain} disabled={pending} className={SECONDARY_BUTTON_CLASS}>
+            Test again
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={pending}
+          className="w-full pt-1 text-center text-sm font-medium text-charcoal/70 underline decoration-charcoal/30 underline-offset-4 hover:text-charcoal disabled:opacity-60"
+        >
+          Discard and start over
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -377,7 +633,7 @@ function Field({
 }: {
   id: string;
   label: string;
-  help: string;
+  help?: string;
   error?: string;
   counter?: string;
   children: ReactNode;
@@ -406,10 +662,12 @@ function Field({
 function SessionDetailsStep({
   client,
   avatar,
+  savedClientId,
   onBack,
 }: {
   client: ClientProfile;
   avatar: string;
+  savedClientId: string | null;
   onBack: () => void;
 }) {
   const router = useRouter();
@@ -460,6 +718,10 @@ function SessionDetailsStep({
           throw new Error("Could not start your session. Please try again.");
         saveBrowserSession(data.transcript);
       }
+      rememberTestClient(data.sessionId, {
+        client: { ...client, avatar },
+        savedClientId,
+      });
       router.push(`/practice/${data.sessionId}`);
       router.refresh();
     } catch (error) {
@@ -490,14 +752,14 @@ function SessionDetailsStep({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
-            <StepLabel step={2} />
+            <StepLabel>{savedClientId ? "Test from My Clients" : "Step 2 of 2"}</StepLabel>
             <button
               type="button"
               onClick={onBack}
               disabled={pending}
               className="text-xs font-medium underline decoration-charcoal/30 underline-offset-4 hover:decoration-charcoal disabled:opacity-60"
             >
-              Edit client
+              {savedClientId ? "Back to My Clients" : "Edit client"}
             </button>
           </div>
           <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-charcoal/60">
@@ -530,7 +792,7 @@ function SessionDetailsStep({
             name="name"
             maxLength={MAX_SESSION_NAME_LENGTH}
             disabled={pending}
-            placeholder="e.g., Rapport-building practice"
+            placeholder="e.g., Rapport-building test"
             aria-describedby="session-name-help"
             className={INPUT_CLASS}
           />
@@ -538,14 +800,18 @@ function SessionDetailsStep({
             id="session-name-help"
             className="mt-2 text-xs leading-relaxed text-charcoal/65"
           >
-            Give this practice session a name, or leave it blank.
+            Give this test session a name, or leave it blank.
           </p>
         </div>
         <div className="flex gap-3 rounded-panel bg-cream p-4 text-sm leading-relaxed text-charcoal/80">
           <Icon name="chat" className="mt-0.5 shrink-0 text-charcoal/60" />
           <p>
-            Start practicing with {client.name} now. Open Session logs from
-            the Account menu to review saved conversations and feedback.
+            You&apos;ll play the clinician so you can see how {client.name}{" "}
+            responds.{" "}
+            {savedClientId
+              ? "Ending the session returns you to My Clients."
+              : `When you end the session, you can save ${client.name} to My Clients.`}{" "}
+            The conversation and feedback are kept in Session logs.
           </p>
         </div>
         {error && (
@@ -557,7 +823,7 @@ function SessionDetailsStep({
           </p>
         )}
         <button type="submit" disabled={pending} className={PRIMARY_BUTTON_CLASS}>
-          {pending ? "Starting session…" : "Start practice session"}
+          {pending ? "Starting test…" : "Start test session"}
           {!pending && <span aria-hidden="true">→</span>}
         </button>
       </div>

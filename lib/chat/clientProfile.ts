@@ -4,7 +4,8 @@
  */
 
 export const MAX_CLIENT_NAME_LENGTH = 30;
-export const MAX_CLIENT_SCENARIO_LENGTH = 300;
+// Not shown in the form; bounds the scenario sent in every chat turn's prompt.
+export const MAX_CLIENT_SCENARIO_LENGTH = 5000;
 export const MIN_CLIENT_AGE = 4;
 export const MAX_CLIENT_AGE = 17;
 

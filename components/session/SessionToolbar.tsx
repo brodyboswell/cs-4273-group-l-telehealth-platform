@@ -10,6 +10,7 @@ import {
   clearBrowserSession,
   loadBrowserSession,
 } from "@/lib/chat/browserSession";
+import { clearTestClient, readTestClient } from "@/lib/educator/testClient";
 import { isRecord } from "@/lib/chat/validation";
 import type { GradeReport } from "@/lib/grading/types";
 import {
@@ -145,7 +146,15 @@ export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
             : "Could not end your session. Please try again.",
         );
       if (browserSession) clearBrowserSession(sessionId);
-      router.replace("/sessions/new");
+      const test = readTestClient(sessionId);
+      if (test?.savedClientId) clearTestClient(sessionId);
+      router.replace(
+        !test
+          ? "/sessions/new"
+          : test.savedClientId
+            ? "/clients"
+            : `/sessions/new?tested=${encodeURIComponent(sessionId)}`,
+      );
       router.refresh();
     } catch (error) {
       const message =

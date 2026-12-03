@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { effectiveRole, LOGIN_DESTINATIONS } from "@/lib/auth/authTypes";
 import { auth } from "@/lib/auth/server";
 import { PendingAccountActions } from "@/components/auth/PendingAccountActions";
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = { title: "Awaiting approval · Practice Room",
 export default async function PendingAccountPage() {
   const user = await auth.getAuthenticatedUser();
   if (!user) redirect("/login");
-  if (await auth.isApproved(user.id)) redirect("/sessions/new");
+  if (await auth.isApproved(user.id)) redirect(LOGIN_DESTINATIONS[effectiveRole(user)]);
   return (
     <main className="flex min-h-dvh items-center justify-center bg-cream px-4 py-12">
       <div className="w-full max-w-md rounded-panel border border-charcoal/15 bg-white p-8 shadow-sm">

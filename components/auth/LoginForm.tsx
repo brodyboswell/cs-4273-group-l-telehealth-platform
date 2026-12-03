@@ -1,10 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { signIn } from "@/lib/auth/supabaseAuth";
+import type { LoginRole } from "@/lib/auth/authTypes";
+import { ROLE_THEME } from "./roleTheme";
 
-export function LoginForm() {
+export function LoginForm({ role = "educator" }: { role?: LoginRole }) {
+  const inputClass = `mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:ring-2 ${ROLE_THEME[role].input}`;
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +27,7 @@ export function LoginForm() {
     setError(null);
 
     try {
-      const result = await signIn(credentials);
+      const result = await signIn(credentials, role);
       form.reset();
       if (result.ok) {
         router.replace(result.redirectTo);
@@ -49,20 +53,25 @@ export function LoginForm() {
           type="email"
           autoComplete="username"
           required
-          className="mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:border-sage focus:ring-2 focus:ring-sage/30"
+          className={inputClass}
         />
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-charcoal">
-          Password
-        </label>
+        <div className="flex items-baseline justify-between gap-3">
+          <label htmlFor="password" className="block text-sm font-medium text-charcoal">
+            Password
+          </label>
+          <Link href={`/forgot-password?role=${role}`} className="text-xs font-semibold text-charcoal/70 underline hover:text-charcoal">
+            Forgot password?
+          </Link>
+        </div>
         <input
           id="password"
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className="mt-1 w-full rounded-panel border border-charcoal/20 bg-white px-3 py-2 text-sm text-charcoal outline-none focus:border-sage focus:ring-2 focus:ring-sage/30"
+          className={inputClass}
         />
       </div>
 
