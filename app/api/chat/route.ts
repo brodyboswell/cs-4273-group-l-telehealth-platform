@@ -3,8 +3,27 @@ import { auth } from "@/lib/auth/server";
  * POST /api/chat accepts a learner message or an activity-triggered client turn.
  * Conversation history always comes from the ordered server transcript.
  */
-import { generateClientReply, LlmError } from "@/lib/chat/llm";
+import {
+  generateClientReply,
+  LlmError,
+  type LlmToolDefinition,
+} from "@/lib/chat/llm";
 import { activityRegistry } from "@/lib/activities/catalog";
+import {
+  openingRequestText,
+  openingTools,
+  openingGuidance,
+  recordPlatformEvents,
+  rejectedOpeningText,
+  requestActivityOpening,
+} from "@/lib/activities/openingServer";
+import {
+  parseOpeningContext,
+  parsePlatformEvents,
+  type OpeningCommand,
+  type OpeningContext,
+  type PlatformEvent,
+} from "@/lib/activities/opening";
 import {
   ActivityRegistryError,
   buildAvailabilityMessage,
@@ -32,6 +51,7 @@ import {
 import type {
   ActivityTurnResponseBody,
   ChatResponseBody,
+  PlatformEventsResponseBody,
   Transcript,
   TranscriptEntry,
 } from "@/lib/chat/types";
@@ -40,13 +60,21 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type ChatOperation =
-  | { kind: "message"; text: string; activity: unknown }
+  | {
+      kind: "message";
+      text: string;
+      activity: unknown;
+      opening: OpeningContext;
+      events: PlatformEvent[];
+    }
   | {
       kind: "activity_turn";
       activity: unknown;
       requestId: string;
       event: unknown;
-    };
+      events: PlatformEvent[];
+    }
+  | { kind: "platform_events"; events: PlatformEvent[] };
 
 export async function POST(request: Request) {
   const user = await auth.getUser();
@@ -65,6 +93,18 @@ export async function POST(request: Request) {
     return jsonError(
       400,
       "sessionId must be 8–64 letters, numbers, dashes or underscores.",
+    );
+  }
+
+  let openingContext: OpeningContext;
+  let platformEvents: PlatformEvent[];
+  try {
+    openingContext = parseOpeningContext(body.opening);
+    platformEvents = parsePlatformEvents(body.events);
+  } catch (error) {
+    return jsonError(
+      400,
+      error instanceof Error ? error.message : "Invalid client-opening data.",
     );
   }
 
@@ -102,24 +142,36 @@ export async function POST(request: Request) {
       activity: turn.activity,
       requestId: turn.requestId,
       event: turn.event,
+      events: platformEvents,
     };
   } else {
     const { message } = body;
-    if (typeof message !== "string" || !message.trim())
+    if (message === undefined && platformEvents.length > 0) {
+      operation = { kind: "platform_events", events: platformEvents };
+    } else if (typeof message !== "string" || !message.trim())
       return jsonError(400, "message cannot be empty.");
-    const text = message.trim();
-    if (text.length > MAX_MESSAGE_LENGTH)
-      return jsonError(
-        413,
-        `message is too long (max ${MAX_MESSAGE_LENGTH} characters).`,
-      );
-    operation = { kind: "message", text, activity: body.activity };
+    else {
+      const text = message.trim();
+      if (text.length > MAX_MESSAGE_LENGTH)
+        return jsonError(
+          413,
+          `message is too long (max ${MAX_MESSAGE_LENGTH} characters).`,
+        );
+      operation = {
+        kind: "message",
+        text,
+        activity: body.activity,
+        opening: openingContext,
+        events: platformEvents,
+      };
+    }
   }
 
   let activeActivity: ResolvedActivity | null = null;
   let activityEvent: ActivityTurnEvent | null = null;
+  let requiredTurnToolName: string | undefined;
   try {
-    if (operation.activity !== undefined)
+    if (operation.kind !== "platform_events" && operation.activity !== undefined)
       activeActivity = activityRegistry.resolve(operation.activity);
     if (operation.kind === "activity_turn") {
       if (!activeActivity)
@@ -132,7 +184,11 @@ export async function POST(request: Request) {
         operation.event,
         activeActivity.state,
       );
-      if (!activeActivity.requiredToolName)
+      requiredTurnToolName =
+        activityEvent.type === "client_opening_followup"
+          ? activeActivity.openingFollowUp?.toolName
+          : activeActivity.requiredToolName;
+      if (!requiredTurnToolName)
         throw new ActivityRegistryError(
           "No activity tool is available for this client turn.",
         );
@@ -156,7 +212,73 @@ export async function POST(request: Request) {
         throw new SessionEndedError(
           "This session has ended. Start a new practice session to continue.",
         );
+
+      let acknowledgedEventIds: string[];
+      try {
+        acknowledgedEventIds = await recordPlatformEvents(
+          transcript,
+          operation.events,
+        );
+      } catch (error) {
+        return {
+          ok: false as const,
+          status: 400,
+          msg:
+            error instanceof Error
+              ? error.message
+              : "Client-opening events are invalid.",
+          transcript,
+          acknowledgedEventIds: [],
+        };
+      }
+
+      if (operation.kind === "platform_events")
+        return {
+          ok: true as const,
+          body: {
+            transcript,
+            acknowledgedEventIds,
+          } satisfies PlatformEventsResponseBody,
+        };
+
       if (operation.kind === "activity_turn") {
+        if (activityEvent?.type === "client_opening_followup") {
+          const openingRequestId = isRecord(activityEvent.input)
+            ? activityEvent.input.openingRequestId
+            : undefined;
+          const openingRequest = transcript.entries.find(
+            (entry) => entry.openingRequest?.requestId === openingRequestId,
+          )?.openingRequest;
+          const successfulOpening = transcript.entries.some(
+            (entry) =>
+              entry.platformEvent?.type === "opening_result" &&
+              entry.platformEvent.requestId === openingRequestId &&
+              entry.platformEvent.activityId === activityEvent.activityId &&
+              entry.platformEvent.outcome === "opened",
+          );
+          if (
+            !openingRequest ||
+            openingRequest.status !== "requested" ||
+            openingRequest.activityId !== activityEvent.activityId ||
+            openingRequest.followUp?.requestId !== operation.requestId ||
+            !successfulOpening
+          ) {
+            const msg =
+              "A confirmed client opening is required for this activity follow-up.";
+            await appendEntry(
+              transcript,
+              "system",
+              "Rejected client-opening activity follow-up.",
+            );
+            return {
+              ok: false as const,
+              status: 400,
+              msg,
+              transcript,
+              acknowledgedEventIds,
+            };
+          }
+        }
         const cachedReply = transcript.entries.find(
           (entry) =>
             entry.speaker === "virtual_client" &&
@@ -174,6 +296,7 @@ export async function POST(request: Request) {
                 activityEvent: savedEvent,
                 reply: cachedReply,
                 transcript,
+                acknowledgedEventIds,
               } satisfies ActivityTurnResponseBody,
             };
         }
@@ -199,7 +322,7 @@ export async function POST(request: Request) {
               : null,
           },
         );
-      } else {
+      } else if (operation.kind === "activity_turn") {
         activityEntry = transcript.entries.find(
           (entry) => entry.activityEvent?.requestId === operation.requestId,
         );
@@ -231,11 +354,20 @@ export async function POST(request: Request) {
         const systemPrompt = [
           personaForTranscript(transcript).systemPrompt,
           activityContext,
+          openingGuidance(
+            operation.kind === "message"
+              ? operation.opening
+              : { enabled: false, eligible: false, currentActivityId: null },
+          ),
           turnInstruction,
+          operation.kind === "activity_turn" &&
+          activityEvent?.type === "client_opening_followup"
+            ? activeActivity?.openingFollowUp?.instructions
+            : null,
         ]
           .filter(Boolean)
           .join("\n\n");
-        const tools = (activeActivity?.tools ?? []).map(
+        const tools: LlmToolDefinition[] = (activeActivity?.tools ?? []).map(
           ({ name, description, inputSchema, mockInput }) => ({
             name,
             description,
@@ -243,17 +375,52 @@ export async function POST(request: Request) {
             ...(mockInput !== undefined ? { mockInput } : {}),
           }),
         );
+        if (operation.kind === "message")
+          tools.push(...openingTools(operation.opening));
         const reply = await generateClientReply(
           systemPrompt,
           toChatHistory(transcript),
           process.env,
           tools,
-          activeActivity?.requiredToolName,
+          requiredTurnToolName,
         );
 
         const actions: ActivityAction[] = [];
-        for (const call of reply.toolCalls) {
+        const openingCall =
+          operation.kind === "message"
+            ? reply.toolCalls.find((call) => call.name === "open_activity")
+            : undefined;
+        const openingContextForOperation =
+          operation.kind === "message"
+            ? operation.opening
+            : { enabled: false, eligible: false, currentActivityId: null };
+        let opening: OpeningCommand | undefined;
+        if (openingCall) {
           try {
+            opening = await requestActivityOpening(
+              transcript,
+              openingContextForOperation,
+              openingCall.input,
+            );
+          } catch (error) {
+            const reason =
+              error instanceof Error ? error.message : "Invalid opening request.";
+            await appendEntry(
+              transcript,
+              "system",
+              `Rejected activity tool call "open_activity": ${reason.slice(0, 240)}`,
+            );
+          }
+        }
+
+        const rejectedCalls: string[] = [];
+        for (const call of reply.toolCalls) {
+          if (call === openingCall) continue;
+          try {
+            if (openingCall)
+              throw new ActivityRegistryError(
+                "An activity opening must be the only action in its reply.",
+              );
             if (!activeActivity)
               throw new ActivityRegistryError(
                 `No active activity is available for tool "${call.name}".`,
@@ -269,6 +436,7 @@ export async function POST(request: Request) {
           } catch (err) {
             const reason =
               err instanceof Error ? err.message : "Invalid tool call.";
+            rejectedCalls.push(call.name);
             await appendEntry(
               transcript,
               "system",
@@ -277,7 +445,7 @@ export async function POST(request: Request) {
           }
         }
 
-        const requiredToolName = activeActivity?.requiredToolName;
+        const requiredToolName = requiredTurnToolName;
         if (
           requiredToolName &&
           (reply.toolCalls.length !== 1 ||
@@ -286,8 +454,8 @@ export async function POST(request: Request) {
         ) {
           const fallbackText =
             actionSpeech(actions) ||
-            reply.text.trim() ||
-            actionClientText(actions);
+            actionClientText(actions) ||
+            "I couldn't complete that activity action. Could you ask me to try again?";
           if (fallbackText) {
             await appendEntry(transcript, "virtual_client", fallbackText, {
               model: reply.model,
@@ -300,20 +468,39 @@ export async function POST(request: Request) {
           const msg =
             "The virtual client did not return one valid activity action.";
           await appendEntry(transcript, "system", msg);
-          return { ok: false as const, status: 502, msg };
+          return {
+            ok: false as const,
+            status: 502,
+            msg,
+            transcript,
+            acknowledgedEventIds,
+          };
         }
 
         const rejectedActionFallback =
-          operation.kind === "message" &&
-          reply.toolCalls.length > 0 &&
-          actions.length === 0
-            ? "I couldn't complete that activity action just now. Could you ask me to try again?"
+          rejectedCalls.length > 0
+            ? "I couldn't complete one of those activity actions. Could you ask me to try again?"
             : "";
-        const replyText =
-          actionSpeech(actions) ||
-          rejectedActionFallback ||
-          reply.text.trim() ||
-          actionClientText(actions);
+        const unconfirmedOpeningClaim =
+          operation.kind === "message" &&
+          !openingCall &&
+          hasUnconfirmedOpeningClaim(reply.text);
+        if (unconfirmedOpeningClaim)
+          await appendEntry(
+            transcript,
+            "system",
+            "Suppressed an unconfirmed client-opening claim.",
+          );
+        const replyText = openingCall
+          ? opening
+            ? openingRequestText(opening)
+            : rejectedOpeningText()
+          : unconfirmedOpeningClaim
+            ? rejectedOpeningText()
+          : actionSpeech(actions) ||
+            (rejectedCalls.length > 0
+              ? actionClientText(actions) || rejectedActionFallback
+              : reply.text.trim() || actionClientText(actions));
         if (!replyText)
           throw new LlmError("The virtual client returned an empty reply.");
 
@@ -337,6 +524,7 @@ export async function POST(request: Request) {
               activityEvent: activityEntry!,
               reply: replyEntry,
               transcript,
+              acknowledgedEventIds,
             } satisfies ActivityTurnResponseBody,
           };
         }
@@ -346,6 +534,8 @@ export async function POST(request: Request) {
             reply: replyEntry,
             learnerEntry: learnerEntry!,
             transcript,
+            ...(opening ? { opening } : {}),
+            acknowledgedEventIds,
           } satisfies ChatResponseBody,
         };
       } catch (err) {
@@ -364,6 +554,8 @@ export async function POST(request: Request) {
           ok: false as const,
           status: err instanceof LlmError ? err.status : 500,
           msg,
+          transcript,
+          acknowledgedEventIds,
         };
       }
     });
@@ -372,7 +564,12 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error: result.msg,
-          ...(browserSession ? { transcript: body.transcript } : {}),
+          ...(browserSession && "transcript" in result
+            ? { transcript: result.transcript }
+            : {}),
+          ...( "acknowledgedEventIds" in result
+            ? { acknowledgedEventIds: result.acknowledgedEventIds }
+            : {}),
         },
         { status: result.status, headers: { "cache-control": "no-store" } },
       );
@@ -445,4 +642,10 @@ function actionSpeech(actions: ActivityAction[]): string {
       return action.input.spokenText.trim();
   }
   return "";
+}
+
+function hasUnconfirmedOpeningClaim(text: string): boolean {
+  return /\b(?:(?:i|we)(?:'ve| have)?|it(?:'s| is)|that(?:'s| is)|the (?:feelings chart|whiteboard|chess(?:board)?))\s+(?:just\s+|now\s+)?(?:opened|(?:is|are|was|were)\s+open|open|on screen|ready)\b/i.test(
+    text,
+  );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useClientOpening } from "@/components/session/ClientOpening";
 import {
   isRecord,
   isTranscript,
@@ -11,6 +12,7 @@ import type {
   Transcript,
   TranscriptEntry,
 } from "@/lib/chat/types";
+import { isOpeningCommand } from "@/lib/activities/opening";
 import {
   loadBrowserSession,
   saveBrowserSession,
@@ -20,6 +22,7 @@ import { usePracticeSession } from "@/components/session/PracticeSession";
 import {
   useActivityBridge,
   type ActivityTurnDispatchRequest,
+  type ActivityTurnReply,
 } from "@/components/session/ActivityBridge";
 
 function formatTime(iso: string) {
@@ -41,6 +44,7 @@ export function ChatPanel({
   browserSession?: boolean;
 }) {
   const activityBridge = useActivityBridge();
+  const clientOpening = useClientOpening();
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const clientName = usePracticeSession().client.name;
   const [draft, setDraft] = useState("");
@@ -58,6 +62,9 @@ export function ChatPanel({
   const activeSession = useRef<string | null>(null);
   const sendInFlight = useRef(false);
   const transcriptRef = useRef<Transcript | null>(null);
+  const openingEventsInFlight = useRef(false);
+  const startedOpeningFollowUps = useRef(new Set<string>());
+  const finishedOpeningFollowUps = useRef(new Set<string>());
 
   const acceptTranscript = useCallback(
     (transcript: Transcript) => {
@@ -121,6 +128,92 @@ export function ChatPanel({
     [browserSession, userId, acceptTranscript],
   );
 
+  const flushOpeningEvents = useCallback(async () => {
+    if (
+      openingEventsInFlight.current ||
+      sendInFlight.current ||
+      loadingRef.current
+    )
+      return;
+    const pendingFollowUp = clientOpening
+      .successfulOpenings()
+      .some(
+        ({ command }) =>
+          command.followUp &&
+          !finishedOpeningFollowUps.current.has(command.followUp.requestId),
+      );
+    const { events } = clientOpening.capture();
+    if (pendingFollowUp || events.length === 0) return;
+
+    const id = sessionIdRef.current;
+    if (!id || activeSession.current !== id) return;
+    openingEventsInFlight.current = true;
+    let recorded = false;
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sessionId: id,
+          ...(browserSession
+            ? { transcript: transcriptRef.current ?? undefined }
+            : {}),
+          events,
+        } satisfies ChatRequestBody),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (activeSession.current !== id) return;
+      if (
+        isRecord(data) &&
+        Array.isArray(data.acknowledgedEventIds)
+      )
+        clientOpening.acknowledge(
+          data.acknowledgedEventIds.filter(
+            (value): value is string => typeof value === "string",
+          ),
+        );
+      if (
+        !response.ok ||
+        !isRecord(data) ||
+        !isTranscript(data.transcript) ||
+        data.transcript.sessionId !== id
+      )
+        throw new Error(
+          isRecord(data) && typeof data.error === "string"
+            ? data.error
+            : "Could not record the client-control result.",
+        );
+      acceptTranscript(data.transcript);
+      recorded = true;
+    } catch (error) {
+      if (activeSession.current === id)
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Could not record the client-control result.",
+        );
+    } finally {
+      openingEventsInFlight.current = false;
+      if (
+        recorded &&
+        clientOpening.capture().events.length > 0 &&
+        !sendInFlight.current
+      )
+        queueMicrotask(() => void flushOpeningEvents());
+    }
+  }, [acceptTranscript, browserSession, clientOpening]);
+
+  useEffect(() => {
+    const unsubscribe = clientOpening.subscribe(() => {
+      void flushOpeningEvents();
+    });
+    return unsubscribe;
+  }, [clientOpening, flushOpeningEvents]);
+
+  useEffect(() => {
+    if (!loading) void flushOpeningEvents();
+  }, [flushOpeningEvents, loading]);
+
   useEffect(() => {
     void loadTranscript(sessionId);
 
@@ -143,6 +236,7 @@ export function ChatPanel({
 
     const activityCapture = activityBridge.capture();
     const activity = activityCapture.snapshot;
+    const openingCapture = clientOpening.capture();
     sendInFlight.current = true;
     const lastSeq = entries.at(-1)?.seq ?? 0;
 
@@ -169,6 +263,8 @@ export function ChatPanel({
             ? { transcript: transcriptRef.current ?? undefined }
             : {}),
           message: text,
+          opening: openingCapture.opening,
+          events: openingCapture.events,
           ...(activity ? { activity } : {}),
         } satisfies ChatRequestBody),
       });
@@ -176,6 +272,13 @@ export function ChatPanel({
       const data: unknown = await res.json().catch(() => null);
 
       if (activeSession.current !== sessionId) return;
+
+      if (isRecord(data) && Array.isArray(data.acknowledgedEventIds))
+        clientOpening.acknowledge(
+          data.acknowledgedEventIds.filter(
+            (value): value is string => typeof value === "string",
+          ),
+        );
 
       if (!res.ok) {
         if (browserSession && isRecord(data) && isTranscript(data.transcript))
@@ -199,6 +302,7 @@ export function ChatPanel({
         throw new Error("Invalid chat response");
 
       acceptTranscript(data.transcript);
+      if (isOpeningCommand(data.opening)) clientOpening.open(data.opening);
       const rejectedActivityAction = data.transcript.entries.some(
         (entry) =>
           entry.seq > lastSeq &&
@@ -247,13 +351,16 @@ export function ChatPanel({
         setSending(false);
         inputRef.current?.focus();
       }
+      void flushOpeningEvents();
     }
   }
 
   const requestActivityTurn = useCallback(
-    async (request: ActivityTurnDispatchRequest) => {
+    async (
+      request: ActivityTurnDispatchRequest,
+    ): Promise<ActivityTurnReply | void> => {
       if (sendInFlight.current)
-        throw new Error("The chat is busy; retry the chess move in a moment.");
+        throw new Error("The chat is busy; retry the activity turn in a moment.");
 
       sendInFlight.current = true;
       setSending(true);
@@ -287,10 +394,17 @@ export function ChatPanel({
               requestId: request.requestId,
               event: request.event,
             },
+            events: clientOpening.capture().events,
           } satisfies ChatRequestBody),
         });
         const data: unknown = await res.json().catch(() => null);
         if (activeSession.current !== id) return;
+        if (isRecord(data) && Array.isArray(data.acknowledgedEventIds))
+          clientOpening.acknowledge(
+            data.acknowledgedEventIds.filter(
+              (value): value is string => typeof value === "string",
+            ),
+          );
 
         if (
           res.ok &&
@@ -311,11 +425,11 @@ export function ChatPanel({
           );
           if (!savedReply?.actions?.length)
             throw new Error(
-              "The session returned an invalid chess turn reply.",
+              "The session returned an invalid activity turn reply.",
             );
           await waitForMinimumThinkTime(startedAt);
           request.dispatch(savedReply.actions ?? []);
-          return;
+          return { text: savedReply.text, actions: savedReply.actions };
         }
 
         if (browserSession && isRecord(data) && isTranscript(data.transcript))
@@ -330,13 +444,13 @@ export function ChatPanel({
         if (savedReply) {
           await waitForMinimumThinkTime(startedAt);
           request.dispatch(savedReply.actions ?? []);
-          return;
+          return { text: savedReply.text, actions: savedReply.actions ?? [] };
         }
 
         const errorMessage =
           isRecord(data) && typeof data.error === "string"
             ? data.error
-            : "The virtual client could not choose a chess move.";
+            : "The virtual client could not complete this activity turn.";
         setError(errorMessage);
         throw new Error(errorMessage);
       } catch (requestError) {
@@ -352,16 +466,23 @@ export function ChatPanel({
           if (savedReply) {
             await waitForMinimumThinkTime(startedAt);
             request.dispatch(savedReply.actions ?? []);
-            return;
+            return { text: savedReply.text, actions: savedReply.actions ?? [] };
           }
         }
         throw requestError;
       } finally {
         sendInFlight.current = false;
         setSending(false);
+        void flushOpeningEvents();
       }
     },
-    [loadTranscript, browserSession, acceptTranscript],
+    [
+      loadTranscript,
+      browserSession,
+      acceptTranscript,
+      clientOpening,
+      flushOpeningEvents,
+    ],
   );
 
   useEffect(
@@ -369,9 +490,52 @@ export function ChatPanel({
     [activityBridge, requestActivityTurn],
   );
 
+  useEffect(() => {
+    let cancelled = false;
+    const startReadyFollowUps = () => {
+      for (const { command } of clientOpening.successfulOpenings()) {
+        const followUp = command.followUp;
+        if (!followUp || startedOpeningFollowUps.current.has(followUp.requestId))
+          continue;
+        startedOpeningFollowUps.current.add(followUp.requestId);
+        void (async () => {
+          for (let attempt = 0; sendInFlight.current && attempt < 120; attempt++)
+            await new Promise((resolve) => window.setTimeout(resolve, 25));
+          if (cancelled) return;
+          if (sendInFlight.current)
+            throw new Error("The chat is still busy; try the activity again.");
+          await activityBridge.requestTurn({
+            requestId: followUp.requestId,
+            event: {
+              type: "client_opening_followup",
+              openingRequestId: followUp.openingRequestId,
+            },
+          });
+        })().catch((requestError: unknown) => {
+          if (!cancelled)
+            setError(
+              requestError instanceof Error
+                ? requestError.message
+                : "The client could not use the activity after opening it.",
+            );
+        }).finally(() => {
+          finishedOpeningFollowUps.current.add(followUp.requestId);
+          void flushOpeningEvents();
+        });
+      }
+    };
+    const unsubscribe = clientOpening.subscribe(startReadyFollowUps);
+    startReadyFollowUps();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [activityBridge, clientOpening, flushOpeningEvents]);
+
   const visible = entries.filter(
     (entry) =>
-      entry.speaker !== "system" &&
+      (entry.speaker !== "system" ||
+        entry.platformEvent?.type === "opening_result") &&
       (entry.speaker === "learner" || entry.text.trim().length > 0),
   );
 
@@ -408,31 +572,42 @@ export function ChatPanel({
           {visible.map((e, i) => {
             const mine = e.speaker === "learner";
             const activityEvent = e.speaker === "activity";
+            const openingOutcome = e.platformEvent?.type === "opening_result";
 
             return (
               <div
                 key={`${e.seq}-${i}`}
-                className={`flex flex-col ${activityEvent ? "items-center" : mine ? "items-end" : "items-start"}`}
+                className={`flex flex-col ${activityEvent || openingOutcome ? "items-center" : mine ? "items-end" : "items-start"}`}
               >
                 <div
                   className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm leading-relaxed ${
-                    activityEvent
+                    activityEvent || openingOutcome
                       ? "max-w-full rounded-panel border border-sage/30 bg-sage/10 text-center text-charcoal"
                       : mine
                         ? "rounded-br-sm bg-sage text-white"
                         : "rounded-bl-sm border border-charcoal/10 bg-white text-charcoal"
                   } ${compact ? "max-w-[92%]" : "max-w-[80%]"}`}
                 >
-                  {activityEvent && (
+                  {(activityEvent || openingOutcome) && (
                     <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-charcoal/50">
-                      Chess activity
+                      {openingOutcome
+                        ? "Navigation result"
+                        : e.activityEvent?.type === "client_opening_followup"
+                          ? "Client activity"
+                          : "Chess activity"}
                     </span>
                   )}
                   {e.text}
                 </div>
 
                 <span className="mt-1 px-1 text-[11px] text-charcoal/45">
-                  {activityEvent ? "Activity" : mine ? "You" : clientName} ·{" "}
+                  {openingOutcome
+                    ? "Session"
+                    : activityEvent
+                      ? "Activity"
+                      : mine
+                        ? "You"
+                        : clientName} ·{" "}
                   {formatTime(e.timestamp)}
                 </span>
               </div>

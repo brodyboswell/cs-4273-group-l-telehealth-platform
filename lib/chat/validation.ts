@@ -5,6 +5,7 @@ import type {
   ActivitySnapshot,
   ActivityTurnEvent,
 } from "@/lib/activities/types";
+import { isOpeningCommand, isPlatformEvent } from "@/lib/activities/opening";
 
 /** Shared browser/server input rules; keep this module free of server imports. */
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -87,7 +88,10 @@ export function isTranscript(value: unknown): value is Transcript {
       (entry.activityTurnId === undefined ||
         (typeof entry.activityTurnId === "string" &&
           entry.activityTurnId.length > 0 &&
-          entry.activityTurnId.length <= 120)),
+          entry.activityTurnId.length <= 120)) &&
+      (entry.openingRequest === undefined ||
+        isOpeningCommand(entry.openingRequest)) &&
+      (entry.platformEvent === undefined || isPlatformEvent(entry.platformEvent)),
   );
 }
 
