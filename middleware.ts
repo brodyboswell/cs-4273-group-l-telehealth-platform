@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "./lib/supabase/config";
+import { hasAccountApproval } from "./lib/auth/approval";
 import { VOICE_AGENT_ROUTES } from "./lib/voice/agentRoutes";
 
 export async function middleware(request: NextRequest) {
@@ -11,13 +12,8 @@ export async function middleware(request: NextRequest) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
-  if (request.nextUrl.pathname === "/signup") {
-    const retiredSignup = NextResponse.redirect(new URL("/login", request.url));
-    retiredSignup.headers.set("Cache-Control", "private, no-store");
-    return retiredSignup;
-  }
   const isApi = request.nextUrl.pathname.startsWith("/api/");
-  const isAuthPage = ["/login", "/auth/callback", "/auth/invite", "/auth/invite/accept"].includes(request.nextUrl.pathname);
+  const isAuthPage = ["/login", "/signup", "/auth/callback", "/auth/invite", "/auth/invite/accept"].includes(request.nextUrl.pathname);
   const noStore = (result: NextResponse) => {
     result.headers.set("Cache-Control", "private, no-store");
     if (request.nextUrl.pathname.startsWith("/auth/")) {
@@ -54,9 +50,27 @@ export async function middleware(request: NextRequest) {
     response.cookies.getAll().forEach((cookie) => denied.cookies.set(cookie));
     return noStore(denied);
   }
+  if (data.user && !isAuthPage && !["/account/pending", "/auth/set-password"].includes(request.nextUrl.pathname)) {
+    let approved = false;
+    try { approved = await hasAccountApproval(supabase, data.user.id); }
+    catch {
+      const unavailable = isApi
+        ? NextResponse.json({ error: "Account approval is unavailable. Please try again later." }, { status: 503 })
+        : new NextResponse("Account approval is unavailable. Please try again later.", { status: 503 });
+      response.cookies.getAll().forEach(cookie => unavailable.cookies.set(cookie));
+      return noStore(unavailable);
+    }
+    if (!approved) {
+      const pending = isApi
+        ? NextResponse.json({ error: "Your account is awaiting mentor approval." }, { status: 403 })
+        : NextResponse.redirect(new URL("/account/pending", request.url));
+      response.cookies.getAll().forEach(cookie => pending.cookies.set(cookie));
+      return noStore(pending);
+    }
+  }
   return noStore(response);
 }
 
 export const config = {
-  matcher: ["/login", "/signup", "/auth/:path*", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
+  matcher: ["/login", "/signup", "/auth/:path*", "/account/:path*", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
 };

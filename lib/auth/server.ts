@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "../supabase/server";
+import { hasAccountApproval } from "./approval";
 
 export const auth = {
   async verifyInvitation(tokenHash: string, client?: SupabaseClient): Promise<boolean> {
@@ -12,10 +13,19 @@ export const auth = {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     return !error;
   },
-  async getUser(): Promise<{ id: string } | null> {
+  async getAuthenticatedUser(): Promise<{ id: string; email?: string } | null> {
     const supabase = await createClient();
-    // Validate with Supabase rather than trusting a user object from cookies.
     const { data, error } = await supabase.auth.getUser();
     return error ? null : data.user;
+  },
+  async isApproved(userId: string): Promise<boolean> {
+    return hasAccountApproval(await createClient(), userId);
+  },
+  async getUser(client?: SupabaseClient): Promise<{ id: string } | null> {
+    const supabase = client ?? await createClient();
+    // Identity and approval are both verified server-side, independently of middleware.
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) return null;
+    return await hasAccountApproval(supabase, data.user.id) ? data.user : null;
   },
 };

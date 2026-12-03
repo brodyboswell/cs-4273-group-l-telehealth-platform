@@ -18,6 +18,7 @@ migration workflow, before deploying this feature:
 
 1. `supabase/migrations/20261130000000_practice_transcripts.sql` (existing transcript store).
 2. `supabase/migrations/20261203000000_saved_session_feedback.sql` (saved reports and completion guard).
+3. `supabase/migrations/20261203010000_mentor_account_approval.sql` (approval gate for application access).
 
 Configure Vercel Production with `PRACTICE_STORAGE=supabase`,
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and the server-only

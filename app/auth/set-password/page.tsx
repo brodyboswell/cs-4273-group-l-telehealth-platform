@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SetPasswordPage() {
-  if (!await auth.getUser()) redirect("/login?invitation=failed");
+  if (!await auth.getAuthenticatedUser()) redirect("/login?invitation=failed");
   return (
     <main className="flex min-h-dvh items-center justify-center bg-cream px-4 py-12">
       <div className="w-full max-w-sm rounded-panel border border-charcoal/15 bg-white p-8 shadow-sm">
