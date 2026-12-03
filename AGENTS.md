@@ -121,6 +121,22 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-03 — Shared registration with mentor approval**
+Context: The mentor needs one reusable signup link and will approve students through Supabase. The team confirmed registration should skip email verification because no SMTP service is available.
+Decision: Restore `/signup` as an access-request form and add `/account/pending`. The `account_access` table defaults new users to unapproved through an Auth trigger, while backfilling existing users as approved. Middleware and independent server API identity checks require approval; learner privileges allow only reading their own status. The mentor changes `approved` in Supabase's Table Editor. Login and legacy invitation callbacks route through the pending check.
+Rationale: A reusable link is simple to distribute; knowing it or editing user metadata cannot grant practice access. No administrative dashboard, class roles, email service, or additional runtime key is required.
+Gotcha: Apply `20261203010000_mentor_account_approval.sql` before deploying, enable public email/password registration, and disable Confirm email and anonymous sign-in in Supabase. Email addresses are self-reported; the mentor verifies identity before approval. End active voice calls separately when withdrawing an existing user's access. Earlier per-user invitation tooling remains optional and does not bypass approval.
+
+---
+
+**2026-12-03 — Manual invitations without SMTP**
+Context: The team cannot configure an email-sending domain or university SMTP but needs to invite external students.
+Decision: Add a local `npm run invite` administrator helper that reads server credentials from `.env.local`, calls Supabase's admin generate-link API with invite type, and prints a private link for the existing acceptance route. Administrators distribute each link themselves. Retain custom SMTP/template setup as an optional automatic-delivery path.
+Rationale: No domain or email delivery integration is needed, while public registration remains disabled and no admin endpoint/key is exposed in the browser.
+Gotcha: Real runs create invitations; tests and `--help` do not. Never commit/share keys or publish generated links. The invite acceptance routes must already be deployed. Supabase's dashboard Send invitation still needs working email delivery for external recipients.
+
+---
+
 **2026-12-03 — Invitation-only learner accounts**
 Context: The team wants account creation and administration through Supabase dashboard invitations, while preserving app login, sign-out, and learner history.
 Decision: Remove public signup UI/helper; old signup URLs redirect to login. Add a non-consuming invitation landing page, same-origin POST verification using Supabase's invite token type, and authenticated password setup. Keep legacy PKCE callbacks. Supply the Invite user email template and administrator setup guide.

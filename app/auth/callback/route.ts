@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     }
   }
   const response = NextResponse.redirect(new URL(
-    confirmed ? "/sessions/new" : "/login?confirmation=failed",
+    confirmed ? "/account/pending" : "/login?confirmation=failed",
     request.nextUrl.origin,
   ));
   response.headers.set("Cache-Control", "private, no-store");

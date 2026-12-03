@@ -80,7 +80,7 @@ export function LoginForm() {
         {submitting ? "Logging in…" : "Log in"}
       </button>
       <p className="text-center text-sm text-charcoal/60">
-        Access is by invitation. Contact your instructor if you need an account.
+        Need an account? Ask your mentor for the registration link.
       </p>
     </form>
   );

@@ -8,7 +8,6 @@ import { setInvitedPassword } from "../lib/auth/supabaseAuth";
 import { createClient } from "@supabase/supabase-js";
 import { POST as acceptInvitation } from "../app/auth/invite/accept/route";
 import SetPasswordPage from "../app/auth/set-password/page";
-import SignupPage from "../app/signup/page";
 import InvitationPage from "../app/auth/invite/page";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as React from "react";
@@ -36,8 +35,7 @@ describe("authentication middleware", () => {
     const login = await middleware(new NextRequest("http://localhost/login"));
     assert.equal(login.status, 200);
     const signup = await middleware(new NextRequest("http://localhost/signup"));
-    assert.equal(signup.status, 307);
-    assert.equal(signup.headers.get("location"), "http://localhost/login");
+    assert.equal(signup.status, 200);
   });
 
   it("rejects missing sessions without making a network request", async (context) => {
@@ -54,12 +52,11 @@ describe("authentication middleware", () => {
     assert.equal(login.status, 200);
     assert.match(login.headers.get("cache-control") ?? "", /no-store/);
     const signup = await middleware(new NextRequest("http://localhost/signup"));
-    assert.equal(signup.status, 307);
-    assert.equal(signup.headers.get("location"), "http://localhost/login");
+    assert.equal(signup.status, 200);
   });
 });
 
-describe("invitation-only access", () => {
+describe("legacy individual invitation access", () => {
   const tokenHash = "test-invitation-hash";
   function inviteRequest(body = tokenHash, origin = "http://localhost") {
     return new NextRequest("http://localhost/auth/invite/accept?next=https://example.org", {
@@ -69,9 +66,8 @@ describe("invitation-only access", () => {
     });
   }
 
-  it("retires the signup page and requires a session before setting a password", async context => {
-    assert.throws(SignupPage, /NEXT_REDIRECT/);
-    context.mock.method(auth, "getUser", async () => null);
+  it("requires a session before setting a password", async context => {
+    context.mock.method(auth, "getAuthenticatedUser", async () => null);
     await assert.rejects(SetPasswordPage(), /NEXT_REDIRECT/);
   });
 
@@ -195,7 +191,7 @@ describe("invited password setup", () => {
     });
     const supabase = client();
     assert.equal((await supabase.auth.setSession({ access_token: accessToken, refresh_token: "test-refresh-token" })).error, null);
-    assert.deepEqual(await setInvitedPassword("test-password-only", supabase), { ok: true, redirectTo: "/sessions/new" });
+    assert.deepEqual(await setInvitedPassword("test-password-only", supabase), { ok: true, redirectTo: "/account/pending" });
     fail = true;
     const result = await setInvitedPassword("test-password-only", supabase);
     assert.equal(result.ok, false);
@@ -205,14 +201,14 @@ describe("invited password setup", () => {
 });
 
 describe("legacy code confirmation callback", () => {
-  it("exchanges a valid code and redirects only to session setup", async (context) => {
+  it("exchanges a valid code and redirects only to the approval check", async (context) => {
     const exchange = context.mock.method(auth, "exchangeCodeForSession", async (code: string) => {
       assert.equal(code, "valid-test-code");
       return true;
     });
     const response = await confirmSignup(new NextRequest("http://localhost/auth/callback?code=valid-test-code&next=https://example.org"));
     assert.equal(exchange.mock.callCount(), 1);
-    assert.equal(response.headers.get("location"), "http://localhost/sessions/new");
+    assert.equal(response.headers.get("location"), "http://localhost/account/pending");
     assert.match(response.headers.get("cache-control") ?? "", /no-store/);
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   });
