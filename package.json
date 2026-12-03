@@ -9,7 +9,8 @@
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "test:exercises": "python3 unit-tests/run_all_tests.py"
+    "test:exercises": "python3 unit-tests/run_all_tests.py",
+    "invite": "node --import tsx scripts/create-invite.ts"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",

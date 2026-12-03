@@ -1,11 +1,22 @@
 # Realtime Voice Agent
 
-The Chat panel now has a **Voice** tab next to **Text**. In Voice mode the learner talks into
+The Chat side panel defaults to **Voice** in server storage modes (Supabase or files).
+It attempts to connect automatically; allow microphone access when the browser asks.
+If permission or playback is blocked, use **Retry voice** or switch to **Text**.
+Browser-only storage continues to use Text. In Voice mode the learner talks into
 their microphone, the virtual client (**Jacob**) answers out loud, and both sides are written
 into the *same* per-session transcript the Text tab uses — so switching tabs mid-session never
 loses the conversation. Voice is powered by [LiveKit Agents](https://github.com/livekit/agents),
 an open-source realtime-voice framework, running as a second local process alongside the Next.js
 app.
+
+## In-session controls
+
+- **Chat** opens the side panel while keeping the current activity visible. On narrow screens it opens a drawer; Close or Escape dismisses it without stopping voice.
+- **Text** disconnects voice and releases the microphone. Its conversation reloads from the same saved transcript. Spoken turns may take a moment to finish saving.
+- **Voice** reloads the saved conversation and reconnects. **Pause voice** releases the microphone without ending the practice session; **Resume voice** reconnects.
+- **Mute / Unmute** controls the microphone during a connected call. Activity navigation preserves the mounted call.
+- Microphone permission and audio playback still depend on browser settings. This UI does not bypass permission prompts.
 
 ## How it fits together
 
@@ -114,7 +125,8 @@ python agent.py dev
 log lines confirming the connection. Leave it running.
 
 With both running: open `http://localhost:3000`, log in, start a practice session on
-`/sessions/new`, click the **Voice** tab in the chat panel, click **Start voice session**, and allow microphone access when the browser asks. If you
+`/sessions/new`, and allow microphone access when the default **Voice** tab connects.
+Use **Retry voice** if a browser permission or connection error interrupts startup. If you
 haven't typed anything yet, the client speaks the opening line, and both sides of the conversation appear as captions in the
 panel and get written to the transcript, identically to a Text-mode conversation.
 

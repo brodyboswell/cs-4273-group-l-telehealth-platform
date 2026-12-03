@@ -5,10 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { usePracticeSession } from "./PracticeSession";
+import { useClientOpening } from "./ClientOpening";
 import {
   clearBrowserSession,
   loadBrowserSession,
 } from "@/lib/chat/browserSession";
+import { clearTestClient, readTestClient } from "@/lib/educator/testClient";
 import { isRecord } from "@/lib/chat/validation";
 import type { GradeReport } from "@/lib/grading/types";
 import {
@@ -43,19 +45,6 @@ function ToolbarLink({
   );
 }
 
-function ToolbarItem({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span
-      aria-label={label}
-      title={label}
-      className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal"
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </span>
-  );
-}
-
 function Divider() {
   return (
     <div className="mx-1 h-6 w-px shrink-0 bg-charcoal/15" aria-hidden="true" />
@@ -63,6 +52,7 @@ function Divider() {
 }
 
 function ClientControlToggle() {
+  const clientOpening = useClientOpening();
   return (
     <label className="flex shrink-0 cursor-pointer items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
       <Icon name="person" />
@@ -70,7 +60,8 @@ function ClientControlToggle() {
       <span className="relative inline-block h-5 w-9 shrink-0">
         <input
           type="checkbox"
-          defaultChecked
+          checked={clientOpening.capture().opening.enabled}
+          onChange={(event) => clientOpening.setEnabled(event.target.checked)}
           className="peer absolute inset-0 z-10 cursor-pointer opacity-0"
           aria-label="Client control"
         />
@@ -87,7 +78,7 @@ function ClientControlToggle() {
   );
 }
 
-export function SessionToolbar() {
+export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
   const router = useRouter();
   const { sessionId, practicePath, browserSession, userId } =
     usePracticeSession();
@@ -155,7 +146,15 @@ export function SessionToolbar() {
             : "Could not end your session. Please try again.",
         );
       if (browserSession) clearBrowserSession(sessionId);
-      router.replace("/sessions/new");
+      const test = readTestClient(sessionId);
+      if (test?.savedClientId) clearTestClient(sessionId);
+      router.replace(
+        !test
+          ? "/sessions/new"
+          : test.savedClientId
+            ? "/clients"
+            : `/sessions/new?tested=${encodeURIComponent(sessionId)}`,
+      );
       router.refresh();
     } catch (error) {
       const message =
@@ -179,18 +178,6 @@ export function SessionToolbar() {
           />
           <Divider />
           <ClientControlToggle />
-          <Divider />
-          <Link
-            href={practicePath}
-            aria-label="Activities"
-            title="Activities"
-            className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70"
-          >
-            <Icon name="activities" />
-            <span className="hidden sm:inline">Activities</span>
-          </Link>
-          <Divider />
-          <ToolbarItem icon={<Icon name="camera" />} label="Snapshot" />
         </div>
 
         {error && (
@@ -199,11 +186,10 @@ export function SessionToolbar() {
           </p>
         )}
         <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
-          <ToolbarLink
-            href={`${practicePath}/chat`}
-            icon={<Icon name="chat" />}
-            label="Chat"
-          />
+          <button type="button" onClick={onOpenChat} aria-label="Open session chat" aria-controls="session-chat-content" title="Chat" className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
+            <Icon name="chat" />
+            <span className="hidden sm:inline">Chat</span>
+          </button>
           <button
             type="button"
             onClick={requestFeedback}

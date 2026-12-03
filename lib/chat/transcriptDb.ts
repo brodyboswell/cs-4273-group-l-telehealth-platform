@@ -9,7 +9,7 @@
  * supabase/migrations/20261130000000_practice_transcripts.sql.
  */
 // Server-only module: never import this from a "use client" component.
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { adminDatabase } from "@/lib/supabase/admin";
 import type { Transcript, TranscriptEntry } from "./types";
 
 const TABLE = "practice_transcripts";
@@ -27,7 +27,7 @@ export interface TranscriptDatabase {
     entry: TranscriptEntry,
     endedAt?: string,
   ): Promise<unknown>;
-  listOwned(ownerId: string): Promise<unknown[]>;
+  listOwned(ownerId: string, pagination?: { offset: number; limit: number }): Promise<unknown[]>;
 }
 
 export class TranscriptDatabaseError extends Error {}
@@ -47,15 +47,7 @@ export function transcriptDatabase(): TranscriptDatabase {
 }
 
 function createSupabaseTranscriptDatabase(): TranscriptDatabase {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !secret)
-    throw new TranscriptDatabaseError(
-      "PRACTICE_STORAGE=supabase needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY.",
-    );
-  const client: SupabaseClient = createClient(url, secret, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const client = adminDatabase();
 
   const fail = (action: string, error: { message: string }) =>
     new TranscriptDatabaseError(`Could not ${action} the transcript: ${error.message}`);
@@ -93,13 +85,14 @@ function createSupabaseTranscriptDatabase(): TranscriptDatabase {
       return data;
     },
 
-    async listOwned(ownerId) {
+    async listOwned(ownerId, pagination) {
       const { data, error } = await client
         .from(TABLE)
         .select("data")
         .eq("owner_id", ownerId)
         .order("updated_at", { ascending: false })
-        .limit(LIST_LIMIT);
+        .order("session_id", { ascending: false })
+        .range(pagination?.offset ?? 0, (pagination?.offset ?? 0) + (pagination?.limit ?? LIST_LIMIT) - 1);
       if (error) throw fail("list", error);
       return (data ?? []).map((row) => row.data);
     },
