@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "./lib/supabase/config";
+import { isAdministrator } from "./lib/auth/adminAccess";
 import { hasAccountApproval } from "./lib/auth/approval";
 import { VOICE_AGENT_ROUTES } from "./lib/voice/agentRoutes";
 
@@ -16,7 +17,7 @@ export async function middleware(request: NextRequest) {
   const isAuthPage = ["/login", "/signup", "/auth/callback", "/auth/invite", "/auth/invite/accept"].includes(request.nextUrl.pathname);
   const noStore = (result: NextResponse) => {
     result.headers.set("Cache-Control", "private, no-store");
-    if (request.nextUrl.pathname.startsWith("/auth/")) {
+    if (request.nextUrl.pathname.startsWith("/auth/") || request.nextUrl.pathname.startsWith("/admin") || request.nextUrl.pathname.startsWith("/api/admin")) {
       result.headers.set("Referrer-Policy", "no-referrer");
       result.headers.set("X-Robots-Tag", "noindex, nofollow");
     }
@@ -50,6 +51,15 @@ export async function middleware(request: NextRequest) {
     response.cookies.getAll().forEach((cookie) => denied.cookies.set(cookie));
     return noStore(denied);
   }
+  const path = request.nextUrl.pathname;
+  const isAdminPath = path === "/admin" || path.startsWith("/admin/") || path.startsWith("/api/admin/");
+  if (data.user && isAdminPath && !isAdministrator(data.user)) {
+    const denied = isApi
+      ? NextResponse.json({ error: "Administrator access is required." }, { status: 403 })
+      : new NextResponse("Administrator access is required.", { status: 403 });
+    response.cookies.getAll().forEach(cookie => denied.cookies.set(cookie));
+    return noStore(denied);
+  }
   if (data.user && !isAuthPage && !["/account/pending", "/auth/set-password"].includes(request.nextUrl.pathname)) {
     let approved = false;
     try { approved = await hasAccountApproval(supabase, data.user.id); }
@@ -72,5 +82,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/signup", "/auth/:path*", "/account/:path*", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
+  matcher: ["/login", "/signup", "/auth/:path*", "/account/:path*", "/admin/:path*", "/practice/:path*", "/sessions/:path*", "/api/:path*"],
 };

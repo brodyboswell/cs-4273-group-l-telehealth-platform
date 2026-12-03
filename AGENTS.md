@@ -121,6 +121,14 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-03 — Restricted administrative dashboard**
+Context: The user wants account approvals and learner session review accessible only to the existing devacc@example.com account.
+Decision: Add `/admin` with account search/status filters, approval buttons, paginated cross-learner session review, and separate administrator transcript downloads. Pin authorization to the user-supplied UID `72b2f935-30da-48ab-a419-d1b8e114adc7` plus email and approval status. Check authorization in middleware and independently in pages/APIs before privileged database access. Reuse the learner session-record component without changing learner endpoint ownership rules.
+Rationale: The administrator can approve learners and inspect saved feedback without handling database tools; email matching or user metadata alone cannot elevate an unverified signup. No administrator password is stored in code.
+Gotcha: Apply `20261203020000_admin_account_approval.sql` after the approval migration. The server-only key performs approved-column updates; learner RLS remains read-only. Recreating/changing the configured account's identity removes access. Classes, broader roles, deletion, and revocation UI remain deferred.
+
+---
+
 **2026-12-03 — Shared registration with mentor approval**
 Context: The mentor needs one reusable signup link and will approve students through Supabase. The team confirmed registration should skip email verification because no SMTP service is available.
 Decision: Restore `/signup` as an access-request form and add `/account/pending`. The `account_access` table defaults new users to unapproved through an Auth trigger, while backfilling existing users as approved. Middleware and independent server API identity checks require approval; learner privileges allow only reading their own status. The mentor changes `approved` in Supabase's Table Editor. Login and legacy invitation callbacks route through the pending check.

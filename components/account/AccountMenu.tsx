@@ -10,8 +10,18 @@ export function AccountMenu() {
   const router = useRouter();
   const pathname = usePathname();
   const details = useRef<HTMLDetailsElement>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/account/access", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (response.ok) setIsAdmin((await response.json()).isAdmin === true);
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (details.current) details.current.open = false;
@@ -79,6 +89,11 @@ export function AccountMenu() {
         >
           Session logs
         </Link>
+        {isAdmin && <Link
+          href="/admin"
+          aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+          className="block rounded-panel px-3 py-2.5 text-sm text-charcoal hover:bg-sage/15"
+        >Administration</Link>}
         <div className="my-1 border-t border-charcoal/10" />
         <button
           type="button"
