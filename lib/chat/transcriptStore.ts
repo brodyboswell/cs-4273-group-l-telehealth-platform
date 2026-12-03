@@ -16,7 +16,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { isValidSessionId, isTranscript } from "./validation";
 import { DEFAULT_PERSONA, type Persona } from "./persona";
 import { buildClientPersona } from "./clientPersona";
-import type { VirtualClient } from "./clientProfile";
+import {
+  clientBackgroundLabel,
+  clientPersonalityLabel,
+  type VirtualClient,
+} from "./clientProfile";
 import type { ChatTurn, Speaker, Transcript, TranscriptEntry } from "./types";
 import { usesBrowserSessions, usesDatabaseSessions } from "./storageMode";
 import { transcriptDatabase } from "./transcriptDb";
@@ -400,6 +404,14 @@ export function formatTranscriptText(t: Transcript): string {
       ? [
           `Client profile: ${t.client.gender}, age ${t.client.age}`,
           `Client scenario: ${t.client.scenario}`,
+          ...(t.client.background
+            ? [`Client background: ${clientBackgroundLabel(t.client.background)}`]
+            : []),
+          ...(t.client.personality?.length
+            ? [
+                `Client personality: ${t.client.personality.map(clientPersonalityLabel).join(", ")}`,
+              ]
+            : []),
         ]
       : []),
     `Started: ${t.createdAt}`,

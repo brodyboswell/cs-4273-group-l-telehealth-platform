@@ -9,15 +9,18 @@ import {
   CLIENT_GENDERS,
   MAX_CLIENT_NAME_LENGTH,
   MAX_CLIENT_SCENARIO_LENGTH,
+  SKIN_TONES,
   parseClientProfile,
   pickClientAvatar,
 } from "../lib/chat/clientProfile";
 
 describe("client avatars", () => {
-  it("has five existing avatars for every gender option", () => {
+  it("offers every style in every skin tone, each an existing labeled file", () => {
     for (const gender of CLIENT_GENDERS) {
       const avatars = CLIENT_AVATARS[gender];
-      assert.equal(new Set(avatars).size, 5, gender);
+      assert.equal(new Set(avatars).size, avatars.length, gender);
+      assert.equal(avatars.length % SKIN_TONES.length, 0, gender);
+      assert.ok(avatars.length / SKIN_TONES.length >= 7, gender);
       for (const avatar of avatars) {
         assert.ok(existsSync(path.join("public", avatar)), avatar);
         assert.ok(CLIENT_AVATAR_LABELS[avatar], `${avatar} needs a label`);
@@ -37,7 +40,7 @@ describe("client avatars", () => {
     assert.equal(pickClientAvatar("Girl", null, () => 0), CLIENT_AVATARS.Girl[0]);
     assert.equal(
       pickClientAvatar("Girl", null, () => 0.9999),
-      CLIENT_AVATARS.Girl[4],
+      CLIENT_AVATARS.Girl[CLIENT_AVATARS.Girl.length - 1],
     );
   });
 

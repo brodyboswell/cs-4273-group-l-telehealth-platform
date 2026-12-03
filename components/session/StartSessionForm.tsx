@@ -19,7 +19,14 @@ import {
   MAX_CLIENT_NAME_LENGTH,
   MAX_CLIENT_SCENARIO_LENGTH,
   CLIENT_AVATAR_LABELS,
-  CLIENT_AVATARS,
+  CLIENT_BACKGROUNDS,
+  CLIENT_PERSONALITIES,
+  MAX_CLIENT_PERSONALITY,
+  SKIN_TONES,
+  avatarSkinTone,
+  avatarsForTone,
+  clientBackgroundLabel,
+  clientPersonalityLabel,
   isClientAvatarFor,
   isClientGender,
   parseClientProfile,
@@ -28,6 +35,7 @@ import {
   type ClientProfile,
   type ClientProfileDraft,
   type ClientProfileErrors,
+  type SkinToneId,
 } from "@/lib/chat/clientProfile";
 import {
   isRecord,
@@ -124,7 +132,19 @@ function ClientCustomizationStep({
   const [errors, setErrors] = useState<ClientProfileErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
 
-  function update(field: keyof ClientProfileDraft, value: string) {
+  function togglePersonality(trait: string) {
+    const current = draft.personality ?? [];
+    const personality = current.includes(trait)
+      ? current.filter((item) => item !== trait)
+      : [...current, trait];
+    onChange({ ...draft, personality });
+    if (errors.personality) setErrors({ ...errors, personality: undefined });
+  }
+
+  function update(
+    field: Exclude<keyof ClientProfileDraft, "personality">,
+    value: string,
+  ) {
     const nextDraft = { ...draft, [field]: value };
     if (
       field === "gender" &&
@@ -145,7 +165,15 @@ function ClientCustomizationStep({
     }
     setErrors(result.errors);
     const firstInvalid = (
-      ["name", "gender", "age", "avatar", "scenario"] as const
+      [
+        "name",
+        "gender",
+        "age",
+        "avatar",
+        "background",
+        "personality",
+        "scenario",
+      ] as const
     ).find((field) => result.errors[field]);
     formRef.current
       ?.querySelector<HTMLElement>(
@@ -252,6 +280,36 @@ function ClientCustomizationStep({
         />
 
         <Field
+          id="client-background"
+          label="Cultural background (optional)"
+          error={errors.background}
+          help="Shapes small, everyday details (family, holidays, languages at home), never stereotypes."
+        >
+          <select
+            id="client-background"
+            name="background"
+            value={draft.background ?? ""}
+            onChange={(event) => update("background", event.target.value)}
+            aria-invalid={Boolean(errors.background)}
+            aria-describedby="client-background-help"
+            className={INPUT_CLASS}
+          >
+            <option value="">Not specified</option>
+            {CLIENT_BACKGROUNDS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <PersonalityPicker
+          value={draft.personality ?? []}
+          error={errors.personality}
+          onToggle={togglePersonality}
+        />
+
+        <Field
           id="client-scenario"
           label="Scenario"
           error={errors.scenario}
@@ -294,8 +352,18 @@ function AvatarPicker({
   error?: string;
   onChange: (avatar: string) => void;
 }) {
-  const options = gender ? CLIENT_AVATARS[gender] : [];
+  const [tone, setTone] = useState<SkinToneId>(
+    () => avatarSkinTone(value) ?? "t3",
+  );
+  const options = gender ? avatarsForTone(gender, tone) : [];
   const selectedLabel = value ? CLIENT_AVATAR_LABELS[value] : "Random";
+
+  function chooseTone(next: SkinToneId) {
+    setTone(next);
+    // Keep the chosen style, in the new skin tone.
+    const toned = value && avatarSkinTone(value) ? value.replace(/-t[1-6]\.svg$/, `-${next}.svg`) : "";
+    if (toned && gender && isClientAvatarFor(gender, toned)) onChange(toned);
+  }
 
   return (
     <fieldset aria-describedby="client-avatar-help">
@@ -303,8 +371,30 @@ function AvatarPicker({
         Avatar{" "}
         <span className="font-normal text-charcoal/60">(optional)</span>
       </legend>
+      {gender && (
+        <div
+          role="radiogroup"
+          aria-label="Skin tone"
+          className="mt-2 flex flex-wrap items-center gap-2"
+        >
+          <span className="mr-1 text-xs text-charcoal/65">Skin tone</span>
+          {SKIN_TONES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={tone === option.id}
+              aria-label={option.label}
+              title={option.label}
+              onClick={() => chooseTone(option.id)}
+              className={`h-7 w-7 rounded-full border-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${tone === option.id ? "border-charcoal ring-2 ring-sage/40" : "border-charcoal/15 hover:border-charcoal/40"}`}
+              style={{ backgroundColor: option.swatch }}
+            />
+          ))}
+        </div>
+      )}
       {gender ? (
-        <div className="mt-2 flex flex-wrap gap-2 sm:gap-3">
+        <div className="mt-3 flex flex-wrap gap-2 sm:gap-3">
           <label className="group cursor-pointer" title="Random">
             <input
               type="radio"
@@ -362,6 +452,59 @@ function AvatarPicker({
           (gender
             ? `Selected: ${selectedLabel}. Leave on Random to have one picked for you.`
             : "Leave on Random to have one picked for you.")}
+      </p>
+    </fieldset>
+  );
+}
+
+function PersonalityPicker({
+  value,
+  error,
+  onToggle,
+}: {
+  value: string[];
+  error?: string;
+  onToggle: (trait: string) => void;
+}) {
+  const full = value.length >= MAX_CLIENT_PERSONALITY;
+  return (
+    <fieldset aria-describedby="client-personality-help">
+      <legend className="block text-sm font-semibold">
+        Personality{" "}
+        <span className="font-normal text-charcoal/60">
+          (optional, up to {MAX_CLIENT_PERSONALITY})
+        </span>
+      </legend>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {CLIENT_PERSONALITIES.map((option) => {
+          const checked = value.includes(option.id);
+          return (
+            <label
+              key={option.id}
+              className={`cursor-pointer ${!checked && full ? "cursor-not-allowed opacity-50" : ""}`}
+            >
+              <input
+                type="checkbox"
+                name="personality"
+                value={option.id}
+                checked={checked}
+                disabled={!checked && full}
+                onChange={() => onToggle(option.id)}
+                className="peer sr-only"
+              />
+              <span className="inline-block rounded-full border border-charcoal/20 bg-white px-3 py-1.5 text-sm transition peer-checked:border-charcoal peer-checked:bg-sage/20 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-charcoal">
+                {option.label}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <p
+        id="client-personality-help"
+        className={`mt-2 text-xs leading-relaxed ${error ? "text-terracotta" : "text-charcoal/65"}`}
+      >
+        {error ??
+          "How your client comes across at first. Leave empty for a typical, mildly nervous client."}
       </p>
     </fieldset>
   );
@@ -514,6 +657,16 @@ function SessionDetailsStep({
             Age {client.age}
             {client.gender !== "Prefer not to say" && ` · ${client.gender}`}
           </p>
+          {(client.background || client.personality?.length) && (
+            <p className="mt-1 text-sm text-charcoal/70">
+              {[
+                client.background && clientBackgroundLabel(client.background),
+                client.personality?.map(clientPersonalityLabel).join(", "),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
           <p className="mt-2 break-words text-sm leading-relaxed text-charcoal/80">
             {client.scenario}
           </p>
