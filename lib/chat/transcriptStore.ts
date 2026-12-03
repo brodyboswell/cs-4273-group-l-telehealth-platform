@@ -229,6 +229,8 @@ function pushEntry(
     | "activityNotice"
     | "activityEvent"
     | "activityTurnId"
+    | "openingRequest"
+    | "platformEvent"
   > = {},
 ): TranscriptEntry {
   const entry: TranscriptEntry = {
@@ -256,6 +258,8 @@ export async function appendEntry(
     | "activityNotice"
     | "activityEvent"
     | "activityTurnId"
+    | "openingRequest"
+    | "platformEvent"
   > = {},
 ): Promise<TranscriptEntry> {
   const entry = pushEntry(t, speaker, text, extra);

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { usePracticeSession } from "./PracticeSession";
+import { useClientOpening } from "./ClientOpening";
 import {
   clearBrowserSession,
   loadBrowserSession,
@@ -40,6 +41,39 @@ function ToolbarLink({
       {icon}
       <span className="hidden sm:inline">{label}</span>
     </Link>
+  );
+}
+
+function Divider() {
+  return (
+    <div className="mx-1 h-6 w-px shrink-0 bg-charcoal/15" aria-hidden="true" />
+  );
+}
+
+function ClientControlToggle() {
+  const clientOpening = useClientOpening();
+  return (
+    <label className="flex shrink-0 cursor-pointer items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
+      <Icon name="person" />
+      <span className="hidden sm:inline">Client control</span>
+      <span className="relative inline-block h-5 w-9 shrink-0">
+        <input
+          type="checkbox"
+          checked={clientOpening.capture().opening.enabled}
+          onChange={(event) => clientOpening.setEnabled(event.target.checked)}
+          className="peer absolute inset-0 z-10 cursor-pointer opacity-0"
+          aria-label="Client control"
+        />
+        <span
+          className="pointer-events-none absolute inset-0 rounded-full bg-charcoal/25 transition-colors peer-checked:bg-sage peer-focus-visible:ring-2 peer-focus-visible:ring-sage peer-focus-visible:ring-offset-1"
+          aria-hidden="true"
+        />
+        <span
+          className="pointer-events-none absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4"
+          aria-hidden="true"
+        />
+      </span>
+    </label>
   );
 }
 
@@ -133,7 +167,8 @@ export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
             icon={<Icon name="settings" />}
             label="Settings"
           />
-
+          <Divider />
+          <ClientControlToggle />
         </div>
 
         {error && (

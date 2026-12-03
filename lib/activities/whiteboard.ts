@@ -6,6 +6,7 @@ import {
 } from '@/lib/whiteboard/sanitizeSvg';
 import {
 	defineActivity,
+	parseOpeningFollowUpTurnEvent,
 	type ActivityDefinition,
 	type ActivityTool,
 } from './types';
@@ -144,10 +145,16 @@ const definition: ActivityDefinition<WhiteboardState> = {
 			'The learner is using a shared whiteboard as part of this conversation.',
 			`The board ${hasContent ? 'already has content' : 'is blank'}.`,
 			'Draw only after the learner directly asks you or clearly agrees to a drawing.',
-			'A message alone cannot change the board: use replace_whiteboard_with_svg when asked to draw or redraw, and never claim you drew without calling it in this response.',
+			'A message alone cannot change the board: use replace_whiteboard_with_svg when asked to draw or redraw, or in the one-time follow-up after a successful client opening. Never claim you drew without calling it in this response.',
 			'The drawing replaces the whole board, including the learner’s existing marks.',
 		].join(' '),
 	tools: [whiteboardSvgTool],
+	openingFollowUp: {
+		toolName: 'replace_whiteboard_with_svg',
+		instructions: 'You successfully opened the whiteboard. Use replace_whiteboard_with_svg once to draw a simple feeling or idea based on your case and the conversation so far. Keep spokenText short. This is a separate follow-up to your opening request.',
+	},
+	parseTurnEvent: (value, requestId) =>
+		parseOpeningFollowUpTurnEvent(value, requestId, 'whiteboard', 'whiteboard'),
 };
 
 export const whiteboardActivity = defineActivity(definition);

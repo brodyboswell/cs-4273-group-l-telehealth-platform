@@ -35,6 +35,7 @@ describe("practice conversation navigation", () => {
     assert.match(html, /<button[^>]*aria-label="Open session chat"[^>]*aria-controls="session-chat-content"/);
     assert.doesNotMatch(html, /href="\/practice\/session-test\/chat"/);
     assert.match(html, /Current activity stays visible/);
+    assert.match(html, /<input[^>]*aria-label="Client control"[^>]*checked=""/);
     assert.match(html, /class="session-activity-pane min-w-0 flex-1 overflow-hidden"/);
   });
 

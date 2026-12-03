@@ -121,6 +121,20 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-03 — Restore functional client control**
+Context: The user clarified that JP's functional client-control work should remain visible after the merge.
+Decision: Restore JP's toolbar toggle and its ClientOpening controller binding. Preserve voice defaults and the Chat side-panel callback; other removed toolbar items remain absent.
+Rationale: The toggle now enables and disables real client-initiated activity opening rather than serving as a placeholder. This supersedes the prior decision to hide it.
+
+---
+
+**2026-12-03 — Combine client-opening and session interface changes**
+Context: Main added client-initiated activity opening while the session interface branch changed voice defaults and toolbar navigation.
+Decision: Preserve ClientOpeningProvider and opening-event/follow-up state alongside voice-mode refresh state and the onOpenChat toolbar callback. Background transcript refresh waits for opening-event writes. Keep the removed toolbar controls hidden, with the existing opening controller default enabled.
+Rationale: Retains both activity-opening behavior and the updated session interface without restoring removed placeholder controls.
+
+---
+
 **2026-12-03 — Default voice and keep chat beside activities**
 Context: Voice and text should continue the same conversation, and Chat should open beside the current activity.
 Decision: Default server-backed sessions to Voice with an automatic connection attempt, reload saved history on mode changes, disconnect and release the microphone in Text, and change the toolbar Chat control to open the drawer without navigation. Legacy full-screen chat URLs redirect to the welcome room. Guard cancelled connection attempts and late room events.
