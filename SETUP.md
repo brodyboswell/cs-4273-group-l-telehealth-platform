@@ -73,12 +73,16 @@ Key billed to team per use. Keep only in `.env.local` and `voice-agent/.env`. De
 Second process: Python agent in `voice-agent/`. Details: [docs/voice-agent.md](docs/voice-agent.md).
 
 1. [LiveKit Cloud](https://cloud.livekit.io) → project → **Settings → API keys → Create key**. Copy WebSocket URL (`wss://...`), API key, API secret.
+   - Team project **Telehealth**: ask Tu for an invite (**Settings → Team members**). Or create your own free project (no shared agent names to worry about).
+   - Free plan: small shared speech (STT/TTS) credits. Check **Settings → Billing** before demos.
 
 2. Generate shared secret:
 
    ```bash
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # Windows: python -c ...
    ```
+
+   Local secret only. The deployed site has its own (see [Deployed voice](#deployed-voice-maintainers)).
 
 3. Add to `.env.local`:
 
@@ -97,19 +101,41 @@ Second process: Python agent in `voice-agent/`. Details: [docs/voice-agent.md](d
 
    Fill in: same 3 LiveKit values, same `VOICE_AGENT_SECRET`, team `ANTHROPIC_API_KEY` ([part 2](#2-real-ai-replies-in-chat)). Keep `NEXTJS_BASE_URL=http://localhost:3000`.
 
-5. Shared LiveKit project? Set unique `LIVEKIT_AGENT_NAME` (e.g. `telehealth-voice-dev-<yourname>`), **same value in both** `.env.local` and `voice-agent/.env`. Otherwise agents answer each other's calls.
+5. Shared LiveKit project: `LIVEKIT_AGENT_NAME` is **required**. Use a unique name (e.g. `telehealth-voice-dev-<yourname>`), **same value in both** `.env.local` and `voice-agent/.env`. Otherwise agents answer each other's calls.
+   - **Never** use `telehealth-voice`: reserved for the deployed agent. Your local calls would go to it, it only talks to the deployed site, and the call stays silent.
 
 6. Second terminal (keep `npm run dev` running):
 
    ```bash
    cd voice-agent
    python3 -m venv .venv
-   source .venv/bin/activate        # Windows: .venv\Scripts\activate
+   source .venv/bin/activate
    pip install -r requirements.txt
    python agent.py dev
    ```
 
-7. In a practice session: chat panel → **Voice** tab → **Start voice session** → allow mic.
+   Windows (PowerShell):
+
+   ```powershell
+   cd voice-agent
+   py -3.13 -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   python agent.py dev
+   ```
+
+   Wait for `registered worker` with your agent name. Restart the agent after any env change.
+
+7. In a practice session: chat panel → **Voice** tab → **Start voice session** → allow mic. Test in Chrome (VS Code's built-in browser has no mic).
+
+### Deployed voice (maintainers)
+
+- Deployed site voice = agent `telehealth-voice` hosted on LiveKit Cloud (`voice-agent/livekit.toml`). No laptop needed.
+- Vercel (Production) needs: `PRACTICE_STORAGE=supabase`, `SUPABASE_SECRET_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `VOICE_AGENT_SECRET`, `LIVEKIT_AGENT_NAME=telehealth-voice`. Redeploy after changing any.
+- Hosted agent secrets live in git-ignored `voice-agent/.env.cloud.local` (Tu has it): `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `NEXTJS_BASE_URL=<deployed URL>`, `VOICE_AGENT_SECRET`, `LIVEKIT_AGENT_NAME=telehealth-voice`.
+- `VOICE_AGENT_SECRET` must be **identical** on Vercel and the hosted agent, or the agent joins and gives up silently.
+- Update the hosted agent after code changes: `cd voice-agent` → `lk agent deploy`. Logs: `lk agent logs`. Secrets: `lk agent update-secrets --secrets-file .env.cloud.local`.
+- Full steps: [docs/voice-agent.md → Hosting the voice online](docs/voice-agent.md).
 
 ## Supabase transcript storage (optional)
 
@@ -146,3 +172,7 @@ First build needs network (downloads Google Fonts).
 | Chunk load error after dev server restart | Reload tab.                                                                                                          |
 | Voice tab missing                         | Hidden in browser storage mode. Leave `PRACTICE_STORAGE` empty or set `file`/`supabase`.                             |
 | Voice agent never joins                   | Check agent terminal, matching `VOICE_AGENT_SECRET` + `LIVEKIT_AGENT_NAME` in both env files, `npm run dev` running. |
+| Every 2nd call silent                     | Two agents with the same name running. Stop all `python.exe` (Task Manager), start one agent.                        |
+| Agent joins but silent, no errors         | Restart the agent. If it stays silent 15 s, the agent log prints a thread dump: share it.                            |
+| Windows "Assertion failed" popup (C++)    | LiveKit audio library on Windows. Click **Ignore**, restart the agent.                                               |
+| Deployed site: Live but silent            | `VOICE_AGENT_SECRET` differs between Vercel and the hosted agent. Fix, redeploy Vercel.                              |
