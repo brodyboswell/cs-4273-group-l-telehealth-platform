@@ -137,19 +137,6 @@ Second process: Python agent in `voice-agent/`. Details: [docs/voice-agent.md](d
 - Update the hosted agent after code changes: `cd voice-agent` → `lk agent deploy`. Logs: `lk agent logs`. Secrets: `lk agent update-secrets --secrets-file .env.cloud.local`.
 - Full steps: [docs/voice-agent.md → Hosting the voice online](docs/voice-agent.md).
 
-## Supabase transcript storage (optional)
-
-Deployed site stores transcripts in Supabase `practice_transcripts` table. To test locally:
-
-```dotenv
-PRACTICE_STORAGE=supabase
-SUPABASE_SECRET_KEY=sb_secret_...
-```
-
-- Table already exists. **Don't** re-run `supabase/migrations/20261130000000_practice_transcripts.sql`.
-- Local sessions write to same table as deployed app.
-- Secret key bypasses Row Level Security. Get privately from teammate; server-only; never commit.
-
 ## Checks
 
 Before opening a PR:
