@@ -80,7 +80,7 @@ export function LoginForm() {
         {submitting ? "Logging in…" : "Log in"}
       </button>
       <p className="text-center text-sm text-charcoal/60">
-        Need an account? Ask your mentor for the registration link.
+        Need an account? Ask your instructor for the registration link.
       </p>
     </form>
   );

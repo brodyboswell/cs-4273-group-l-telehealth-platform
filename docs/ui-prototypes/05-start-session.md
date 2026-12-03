@@ -1,6 +1,6 @@
 # Start practice session — design draft
 
-This document preserves the original design proposal and image-generation prompt. The session setup is now implemented at `/sessions/new`, with Account navigation and a Session logs placeholder at `/sessions`; active practice routes use `/practice/[sessionId]`. See README.md for current behavior. The proposal below describes the earlier design stage.
+This document preserves the original design proposal and image-generation prompt. The session setup is now implemented at `/sessions/new`, with Account navigation and saved session logs at `/sessions`; active practice routes use `/practice/[sessionId]`. See README.md for current behavior. The proposal below describes the earlier design stage.
 
 ## Repository findings
 

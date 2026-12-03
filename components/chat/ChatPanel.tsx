@@ -34,11 +34,13 @@ export function ChatPanel({
   sessionId,
   userId,
   browserSession = false,
+  active = true,
 }: {
   compact?: boolean;
   sessionId: string;
   userId: string;
   browserSession?: boolean;
+  active?: boolean;
 }) {
   const activityBridge = useActivityBridge();
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
@@ -58,6 +60,7 @@ export function ChatPanel({
   const activeSession = useRef<string | null>(null);
   const sendInFlight = useRef(false);
   const transcriptRef = useRef<Transcript | null>(null);
+  const previouslyActive = useRef(active);
 
   const acceptTranscript = useCallback(
     (transcript: Transcript) => {
@@ -69,14 +72,17 @@ export function ChatPanel({
   );
 
   const loadTranscript = useCallback(
-    async (id: string): Promise<Transcript | null> => {
+    async (id: string, quiet = false): Promise<Transcript | null> => {
+      const previousTranscript = transcriptRef.current;
       transcriptRequest.current?.abort();
       const controller = new AbortController();
       transcriptRequest.current = controller;
       activeSession.current = id;
 
-      setLoading(true);
-      setError(null);
+      if (!quiet) {
+        setLoading(true);
+        setError(null);
+      }
 
       try {
         if (browserSession) {
@@ -106,16 +112,19 @@ export function ChatPanel({
           throw new Error("The session returned an invalid transcript.");
 
         if (controller.signal.aborted) return null;
+        // A voice writer may finish after a mode switch. Reconcile quietly,
+        // without replacing a newer typed turn or interrupting an active send.
+        if (quiet && (sendInFlight.current || transcriptRef.current !== previousTranscript)) return null;
         acceptTranscript(data);
         return data;
       } catch (err) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && !quiet)
           setError(
             err instanceof Error ? err.message : "Could not load the session.",
           );
         return null;
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted && !quiet) setLoading(false);
       }
     },
     [browserSession, userId, acceptTranscript],
@@ -129,6 +138,19 @@ export function ChatPanel({
       transcriptRequest.current?.abort();
     };
   }, [loadTranscript, sessionId]);
+
+  useEffect(() => {
+    if (active && !previouslyActive.current) void loadTranscript(sessionId);
+    previouslyActive.current = active;
+  }, [active, loadTranscript, sessionId]);
+
+  useEffect(() => {
+    if (!active || browserSession) return;
+    const timer = window.setInterval(() => {
+      if (!loadingRef.current && !sendInFlight.current) void loadTranscript(sessionId, true);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [active, browserSession, loadTranscript, sessionId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -388,7 +410,9 @@ export function ChatPanel({
             className="truncate text-xs text-charcoal/50"
             title={sessionId ?? undefined}
           >
-            Saved session logs are coming soon
+            {browserSession
+              ? "This conversation is kept only in this browser tab"
+              : "Review saved conversations in Account → Session logs"}
           </p>
         </div>
       </div>

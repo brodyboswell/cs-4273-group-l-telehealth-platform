@@ -13,9 +13,9 @@ export default async function PendingAccountPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-cream px-4 py-12">
       <div className="w-full max-w-md rounded-panel border border-charcoal/15 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-semibold text-charcoal">Awaiting mentor approval</h1>
-        <p className="mt-3 text-sm text-charcoal/70">Your account is registered{user.email ? ` as ${user.email}` : ""}. Your mentor needs to approve it before you can use Practice Room.</p>
-        <p className="mt-3 text-sm text-charcoal/70">Let your mentor know you’ve registered. Once approved, select “Check approval” below or log in again. No confirmation email is needed.</p>
+        <h1 className="text-xl font-semibold text-charcoal">Awaiting instructor approval</h1>
+        <p className="mt-3 text-sm text-charcoal/70">Your account is registered{user.email ? ` as ${user.email}` : ""}. Your instructor needs to approve it before you can use Practice Room.</p>
+        <p className="mt-3 text-sm text-charcoal/70">Let your instructor know you’ve registered. Once approved, select “Check approval” below or log in again. No confirmation email is needed.</p>
         <PendingAccountActions />
       </div>
     </main>

@@ -31,9 +31,9 @@ Development output lives in `.next-dev`; production builds use `.next`. This kee
 
 3. Apply `supabase/migrations/20261203010000_mentor_account_approval.sql` in the Supabase SQL Editor before deploying. It preserves access for existing users and makes new accounts pending by default.
 4. Keep public signup disabled until this code is deployed and Vercel reports Ready. Then, under **Authentication → Sign In / Providers**, keep email/password enabled, turn **Confirm email** off, keep anonymous sign-in disabled, and enable **Allow new users to sign up**. No SMTP or email service is needed for registration.
-5. Share `https://your-app.vercel.app/signup` with students. They create an account and wait for mentor approval. The mentor opens **Table Editor → account_access**, finds the student's email, and changes **approved** to `true`.
+5. Share `https://your-app.vercel.app/signup` with students. They create an account and wait for instructor approval. The instructor opens **Table Editor → account_access**, finds the student's email, and changes **approved** to `true`.
 6. Students select **Check approval** or log in again after approval. Practice pages, session logs, and authenticated APIs require approval as well as login. Test with a new account before inviting students.
-7. Keep the existing Supabase environment variables in Vercel. Deploy after applying the migration. Follow [the mentor approval guide](docs/mentor-approval.md) for complete setup, security boundaries, and mentor instructions.
+7. Keep the existing Supabase environment variables in Vercel. Deploy after applying the migration. Follow [the instructor approval guide](docs/mentor-approval.md) for complete setup, security boundaries, and instructor instructions.
 
 ### Administrative dashboard
 
@@ -47,17 +47,17 @@ migration before deploying. See [dashboard setup and permissions](docs/admin-das
 
 After login, optionally name your session and choose **Start practice session**. The app opens a distinct `/practice/<sessionId>` URL and keeps the same conversation while you move between activities.
 
-The **Account** menu provides **Session logs** and **Sign out**. Learners can browse their own sessions, read conversations and saved feedback, and download transcripts. The existing end-session feedback dialog saves its report in server storage modes; finishing returns to setup while keeping you signed in. See [session history setup and mentor review](docs/session-logs.md).
+The **Account** menu provides **Session logs** and **Sign out**. Learners can browse their own sessions, read conversations and saved feedback, and download transcripts. The existing end-session feedback dialog saves its report in server storage modes; finishing returns to setup while keeping you signed in. See [session history setup and instructor review](docs/session-logs.md).
 
 On Vercel, set `PRACTICE_STORAGE=supabase` for persistent history and voice (apply the ordered migrations in `supabase/migrations` and configure the server-only `SUPABASE_SECRET_KEY`). Without a storage setting, Vercel uses browser mode: the active conversation stays in `sessionStorage` for the current tab, including across refreshes. No transcript files or database tables are required. Closing the tab clears that temporary conversation; opening a session URL in another tab does not restore it. Activity canvases and game state are still local to their components.
 
 Local development retains the existing JSON-file store in `data/transcripts` (or `TRANSCRIPT_DIR`) for development and API tests. Set `PRACTICE_STORAGE=browser` locally to test the hosted behavior. `PRACTICE_STORAGE=file` explicitly selects file mode and requires a writable persistent directory. Browser snapshots are temporary conversation context, not authoritative research or grading records.
 
-The mentor approves self-reported email addresses manually; disabling confirmation does not verify email ownership. Forgotten-password recovery still needs working email delivery and is not added by this flow.
+The instructor approves self-reported email addresses manually; disabling confirmation does not verify email ownership. Forgotten-password recovery still needs working email delivery and is not added by this flow.
 
 The integration uses cookie-based browser/server clients and Next.js 15 middleware for session refresh. Missing configuration blocks access. Authentication alone needs no secret key; Supabase transcript/feedback storage uses a server-only secret key. Supabase's built-in email service has recipient restrictions and rate limits; configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) if automatic authentication emails are needed. See [Supabase's SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client).
 
-### Database and mentor access
+### Database and instructor access
 
 Supabase storage uses `practice_transcripts` for conversations and `practice_feedback` for saved rubric reports. Both have RLS enabled and no browser access policies. Server code uses `lib/supabase/admin.ts`; application pages and APIs enforce learner ownership before reading private records. The configured administrator can review logs in the app; approved Supabase project members can also review them in the dashboard. The restricted administrative dashboard supports approvals and session review; class membership and additional instructor roles are deferred.
 

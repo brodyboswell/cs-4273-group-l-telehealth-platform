@@ -4,7 +4,8 @@ The approved, authenticated account `devacc@example.com` can open
 **Account → Administration** or `/admin` to:
 
 - Find accounts by email and filter Pending / Approved / All.
-- Approve a selected student's access.
+- Approve or remove a selected student's access.
+- Copy the reusable student registration link.
 - Open that student's sessions or browse all saved Supabase sessions.
 - Read transcripts and saved feedback, with TXT/JSON transcript downloads.
 
@@ -33,7 +34,7 @@ No user accounts are created, passwords changed, or permissions applied to the l
 project automatically by these source changes. Session review requires
 `PRACTICE_STORAGE=supabase`. Account approval uses the existing `account_access`
 table. No class system, additional administrator assignments, user deletion,
-password resets, or access-revocation interface is added.
+or password resets are added.
 
 ## Day-to-day approval
 
@@ -43,8 +44,19 @@ with the intended person, then select **Approve access**. The student can use
 address in the list is a self-reported address, not proof of identity. Approved
 accounts move out of the pending list. The filter lets you review them afterward.
 
+To remove access, filter for **Approved** or **All**, choose **Remove approval**,
+and confirm. Saved sessions remain available for review. You can approve the
+account again later. Your own administrator account cannot be unapproved from
+this dashboard. Removal blocks subsequent authenticated practice requests and
+new voice tokens; end any already-running voice call separately.
+
+Use **Copy registration link** to share
+`https://cs-4273-group-l-telehealth-platform.vercel.app/signup`. Students register
+there and remain pending until approved. The same link works for every student.
+No new migration is required for access removal if the setup above is complete.
+
 Supabase Table Editor remains an alternative for approved project administrators.
-The dashboard's account restriction does not automatically grant other mentor or
+The dashboard's account restriction does not automatically grant other instructor or
 Supabase-project accounts in-app administrator access.
 
 ## Security boundaries
@@ -53,14 +65,20 @@ Middleware checks identity, administrator authorization, and account approval.
 Every administrator page and mutation/download endpoint also independently checks
 `auth.getAdminUser` before accessing privileged data. The client menu check is only
 for navigation visibility. A forged menu or manually entered URL does not grant
-access. Approval requires a same-origin POST and updates only `approved=true` for
-the selected user ID; repeated approvals are idempotent. Responses are uncached.
+access. Approval changes require a same-origin request and update only the
+`approved` boolean for the selected user ID. The PATCH access endpoint rejects
+self-removal and any additional fields. The existing approval POST remains
+available. Repeated changes are idempotent. Responses are uncached.
 
 Privileged database reads/writes use the server-only Supabase key. The existing
 learner transcript APIs remain owner-only, including when the requester is the
 administrator: cross-learner review uses separate administrator routes. Transcript
 content and tool data are rendered as escaped text; SVG payloads are not executed.
-Saved feedback is displayed without regrading. Approval history/audit events are
+Saved feedback is displayed without regrading. Unsupported/invalid transcript rows
+remain listed using table metadata and are marked **Needs review**; they do not
+prevent other sessions from loading. Opening one shows its session ID for project
+administrator review, and transcript downloads remain blocked until the format
+is supported. The dashboard does not rewrite or delete these records. Approval history/audit events are
 not yet separately persisted; the current approval value is stored in Supabase.
 
 ## Verification

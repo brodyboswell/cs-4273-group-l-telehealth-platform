@@ -2,7 +2,7 @@
 
 The Chat activity (`/practice/<sessionId>/chat`) lets the learner talk to the virtual client **Jacob**.
 Replies come from an LLM (Claude or OpenAI) guided by the persona in `lib/chat/persona.ts`.
-File and Supabase modes save ordered transcripts and support learner session history. Supabase is the persistent hosted mode. Browser mode returns temporary snapshots without server storage. See [session logs](session-logs.md) for saved feedback, migrations, and mentor review.
+File and Supabase modes save ordered transcripts and support learner session history. Supabase is the persistent hosted mode. Browser mode returns temporary snapshots without server storage. See [session logs](session-logs.md) for saved feedback, migrations, and instructor review.
 
 ## Setup
 
