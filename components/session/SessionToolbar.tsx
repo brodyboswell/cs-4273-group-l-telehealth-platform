@@ -54,7 +54,7 @@ function Divider() {
 function ClientControlToggle() {
   const clientOpening = useClientOpening();
   return (
-    <label className="flex shrink-0 cursor-pointer items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
+    <label data-tour="client-control" className="flex shrink-0 cursor-pointer items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70">
       <Icon name="person" />
       <span className="hidden sm:inline">Client control</span>
       <span className="relative inline-block h-5 w-9 shrink-0">
@@ -78,7 +78,13 @@ function ClientControlToggle() {
   );
 }
 
-export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
+export function SessionToolbar({
+  onOpenChat,
+  onOpenTour,
+}: {
+  onOpenChat: () => void;
+  onOpenTour?: () => void;
+}) {
   const router = useRouter();
   const { sessionId, practicePath, browserSession, userId } =
     usePracticeSession();
@@ -146,14 +152,19 @@ export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
             : "Could not end your session. Please try again.",
         );
       if (browserSession) clearBrowserSession(sessionId);
+      const returnTo =
+        isRecord(data) && typeof data.returnTo === "string" && /^\/courses(\/[\w-]+)?$/.test(data.returnTo)
+          ? data.returnTo
+          : null;
       const test = readTestClient(sessionId);
       if (test?.savedClientId) clearTestClient(sessionId);
       router.replace(
-        !test
-          ? "/sessions/new"
-          : test.savedClientId
-            ? "/clients"
-            : `/sessions/new?tested=${encodeURIComponent(sessionId)}`,
+        returnTo ??
+          (!test
+            ? "/sessions/new"
+            : test.savedClientId
+              ? "/clients"
+              : `/sessions/new?tested=${encodeURIComponent(sessionId)}`),
       );
       router.refresh();
     } catch (error) {
@@ -178,6 +189,22 @@ export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
           />
           <Divider />
           <ClientControlToggle />
+          {onOpenTour && (
+            <>
+              <Divider />
+              <button
+                type="button"
+                data-tour="tour-button"
+                onClick={onOpenTour}
+                aria-label="Tour the practice room"
+                title="Tour the practice room"
+                className="flex shrink-0 items-center gap-2 px-2 py-1 text-sm text-charcoal hover:opacity-70"
+              >
+                <Icon name="help" />
+                <span className="hidden sm:inline">Tour</span>
+              </button>
+            </>
+          )}
         </div>
 
         {error && (
@@ -192,6 +219,7 @@ export function SessionToolbar({ onOpenChat }: { onOpenChat: () => void }) {
           </button>
           <button
             type="button"
+            data-tour="end-session"
             onClick={requestFeedback}
             disabled={ending || feedbackPhase !== null}
             aria-busy={ending}

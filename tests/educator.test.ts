@@ -2,29 +2,74 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MAX_CLIENT_NAME_LENGTH } from "../lib/chat/clientProfile";
 import {
+  countedAttempt,
   duplicateClientName,
   formatDueDate,
   gradeTotal,
   isAssignmentStatus,
   isUuid,
+  parseAttemptSettings,
   parseDueDate,
   parseGrade,
   parseStoredScores,
-  parseStudentEmail,
+  studentLabel,
+  type Attempt,
+  type RubricScores,
 } from "../lib/educator/validation";
-import { CRITERIA, MAX_SCORE } from "../lib/grading/rubric";
+import { CRITERIA, MAX_SCORE, type Score } from "../lib/grading/rubric";
 
 const fullScores = Object.fromEntries(CRITERIA.map((criterion) => [criterion.id, 2]));
 
-describe("roster emails", () => {
-  it("normalizes valid addresses", () => {
-    assert.deepEqual(parseStudentEmail("  Student@School.EDU "), { ok: true, email: "student@school.edu" });
+const allScores = (score: Score): RubricScores => Object.fromEntries(CRITERIA.map((criterion) => [criterion.id, score]));
+
+function attempt(number: number, values: Partial<Attempt> = {}): Attempt {
+  return {
+    id: `attempt-${number}`,
+    number,
+    sessionId: null,
+    startedAt: "2026-12-01T10:00:00Z",
+    completedAt: "2026-12-01T10:30:00Z",
+    scores: null,
+    feedback: null,
+    gradedAt: null,
+    ...values,
+  };
+}
+
+describe("assignment attempts", () => {
+  it("accepts 1 to 10 attempts and a known grade policy", () => {
+    assert.deepEqual(parseAttemptSettings(3, "highest"), { ok: true, maxAttempts: 3, gradePolicy: "highest" });
+    for (const [count, policy] of [[0, "latest"], [11, "latest"], [2.5, "latest"], ["2", "latest"], [2, "best"], [2, null]]) {
+      assert.equal(parseAttemptSettings(count, policy).ok, false, `${count} ${policy}`);
+    }
   });
 
-  it("rejects missing, malformed, and overlong addresses", () => {
-    for (const value of ["", "   ", "no-at-sign", "a@b", "two words@school.edu", `${"x".repeat(250)}@a.co`, 42]) {
-      assert.equal(parseStudentEmail(value).ok, false, String(value));
-    }
+  it("counts the latest finished attempt, even before it is graded", () => {
+    const attempts = [
+      attempt(1, { scores: allScores(2) }),
+      attempt(2),
+      attempt(3, { completedAt: null }),
+    ];
+    assert.equal(countedAttempt(attempts, "latest")?.number, 2);
+  });
+
+  it("counts the highest fully graded attempt, preferring the later one on a tie", () => {
+    const partial: RubricScores = { [CRITERIA[0].id]: 5 };
+    const attempts = [
+      attempt(1, { scores: allScores(2) }),
+      attempt(2, { scores: allScores(1) }),
+      attempt(3, { scores: allScores(2) }),
+      attempt(4, { scores: partial }),
+      attempt(5),
+    ];
+    assert.equal(countedAttempt(attempts, "highest")?.number, 3);
+    assert.equal(countedAttempt([attempt(1), attempt(2, { completedAt: null })], "highest"), null);
+    assert.equal(countedAttempt([], "latest"), null);
+  });
+
+  it("labels students by name when they have set one", () => {
+    assert.equal(studentLabel({ name: "Ana Diaz", email: "ana@school.edu" }), "Ana Diaz (ana@school.edu)");
+    assert.equal(studentLabel({ name: null, email: "ana@school.edu" }), "ana@school.edu");
   });
 });
 

@@ -17,6 +17,7 @@ export function FaceCams({ darkRail = false }: { darkRail?: boolean }) {
       <Cam src="/avatar-you.svg" label="You" darkRail={darkRail} />
       <button
         type="button"
+        data-tour="client-cam"
         className="group rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sage"
         aria-haspopup="dialog"
         aria-label={`View ${client.name}'s profile`}

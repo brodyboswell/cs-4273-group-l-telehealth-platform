@@ -3,9 +3,13 @@ import { describe, it } from "node:test";
 import { parseNewPassword, parsePasswordChange } from "../lib/auth/password";
 import { parseResetCode } from "../lib/auth/resetCode";
 import {
+  accountDisplayName,
   parseEducatorProfile,
+  parseStudentProfile,
   profileDisplayName,
   readEducatorProfile,
+  readPartialProfile,
+  readStudentProfile,
 } from "../lib/auth/profile";
 
 describe("password change", () => {
@@ -59,27 +63,63 @@ describe("password reset code", () => {
 });
 
 describe("educator profile", () => {
-  it("normalizes a valid title and name", () => {
-    assert.deepEqual(parseEducatorProfile({ title: "Dr.", firstName: "  Ana  María ", lastName: "O'Neil-Smith" }), {
-      ok: true,
-      profile: { title: "Dr.", firstName: "Ana María", lastName: "O'Neil-Smith" },
-    });
+  it("normalizes a valid title, name, and gender", () => {
+    assert.deepEqual(
+      parseEducatorProfile({ title: "Dr.", firstName: "  Ana  María ", lastName: "O'Neil-Smith", gender: "Woman" }),
+      { ok: true, profile: { title: "Dr.", firstName: "Ana María", lastName: "O'Neil-Smith", gender: "Woman" } },
+    );
   });
 
   it("reports each missing or invalid field", () => {
-    const result = parseEducatorProfile({ title: "Sir", firstName: "", lastName: "123" });
+    const result = parseEducatorProfile({ title: "Sir", firstName: "", lastName: "123", gender: "Other" });
     assert.equal(result.ok, false);
-    assert.deepEqual(Object.keys(result.ok ? {} : result.errors).sort(), ["firstName", "lastName", "title"]);
-    assert.equal(parseEducatorProfile({ title: "Ms.", firstName: "A".repeat(51), lastName: "Lee" }).ok, false);
+    assert.deepEqual(Object.keys(result.ok ? {} : result.errors).sort(), ["firstName", "gender", "lastName", "title"]);
+    assert.equal(
+      parseEducatorProfile({ title: "Ms.", firstName: "A".repeat(51), lastName: "Lee", gender: "Woman" }).ok,
+      false,
+    );
     assert.equal(parseEducatorProfile(null).ok, false);
   });
 
-  it("reads saved metadata and treats incomplete metadata as not set up", () => {
-    const user = { user_metadata: { role: "educator", title: "Prof.", first_name: "Sam", last_name: "Rivera" } };
-    const profile = readEducatorProfile(user);
-    assert.deepEqual(profile, { title: "Prof.", firstName: "Sam", lastName: "Rivera" });
+  it("reads saved metadata, with gender optional", () => {
+    const named = { role: "educator", title: "Prof.", first_name: "Sam", last_name: "Rivera" };
+    const profile = readEducatorProfile({ user_metadata: { ...named, gender: "Prefer not to say" } });
+    assert.deepEqual(profile, { title: "Prof.", firstName: "Sam", lastName: "Rivera", gender: "Prefer not to say" });
     assert.equal(profileDisplayName(profile!), "Prof. Sam Rivera");
+    assert.deepEqual(readEducatorProfile({ user_metadata: named }), {
+      title: "Prof.",
+      firstName: "Sam",
+      lastName: "Rivera",
+      gender: null,
+    });
+    assert.equal(readEducatorProfile({ user_metadata: { ...named, gender: "Unknown" } })?.gender, null);
     assert.equal(readEducatorProfile({ user_metadata: { role: "educator", first_name: "Sam" } }), null);
+    assert.deepEqual(readPartialProfile({ user_metadata: { first_name: "Sam" } }), { firstName: "Sam", gender: null });
     assert.equal(readEducatorProfile(null), null);
+  });
+});
+
+describe("student profile", () => {
+  it("needs a first and last name; gender is optional but must come from the list", () => {
+    assert.deepEqual(parseStudentProfile({ firstName: " Jo ", lastName: "Park", gender: "Non-binary" }), {
+      ok: true,
+      profile: { firstName: "Jo", lastName: "Park", gender: "Non-binary" },
+    });
+    assert.deepEqual(parseStudentProfile({ firstName: "Jo", lastName: "Park", gender: "" }), {
+      ok: true,
+      profile: { firstName: "Jo", lastName: "Park", gender: null },
+    });
+    const result = parseStudentProfile({ title: "Sir", firstName: "", lastName: "Park", gender: "Other" });
+    assert.deepEqual(Object.keys(result.ok ? {} : result.errors).sort(), ["firstName", "gender"]);
+  });
+
+  it("shows a student's name once set, otherwise their email", () => {
+    const student = { email: "jo@school.edu", user_metadata: { role: "student" } };
+    assert.equal(accountDisplayName(student), "jo@school.edu");
+    assert.equal(
+      accountDisplayName({ ...student, user_metadata: { role: "student", first_name: "Jo", last_name: "Park" } }),
+      "Jo Park",
+    );
+    assert.equal(readStudentProfile({ user_metadata: { first_name: "Jo" } }), null);
   });
 });

@@ -17,6 +17,7 @@ import {
 import { PracticeSessionProvider } from "./PracticeSession";
 import { ClientOpeningProvider } from "./ClientOpening";
 import { RoomStateProvider } from "./RoomState";
+import { PracticeTour } from "./PracticeTour";
 
 const ACTIVITY_ROUTES = new Set([
   "/practice/feelings",
@@ -31,7 +32,11 @@ type SessionShellProps = {
   userId: string;
   client?: VirtualClient;
   browserSession?: boolean;
+  /** Students only start client-less sessions for free practice, which includes the room tour. */
+  studentSession?: boolean;
 };
+
+const TOUR_SHOWN_KEY = "practice-tour-shown:";
 
 export function SessionShell(props: SessionShellProps) {
   return props.browserSession ? (
@@ -75,9 +80,13 @@ function ActiveSessionShell({
   sessionId,
   name,
   userId,
-  client = DEFAULT_CLIENT_DISPLAY,
+  client: assignedClient,
   browserSession = false,
+  studentSession = false,
 }: SessionShellProps) {
+  const client = assignedClient ?? DEFAULT_CLIENT_DISPLAY;
+  const freePractice = studentSession && !assignedClient;
+  const [tourOpen, setTourOpen] = useState(false);
   const pathname = usePathname();
   const activityPath = pathname.replace(`/practice/${sessionId}`, "/practice");
   const router = useRouter();
@@ -94,6 +103,18 @@ function ActiveSessionShell({
     if (previousPath.current !== pathname) setExpandedChatPath(null);
     previousPath.current = pathname;
   }, [pathname]);
+
+  useEffect(() => {
+    if (!freePractice) return;
+    const key = TOUR_SHOWN_KEY + sessionId;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      // Without storage the tour still opens once per page load.
+    }
+    setTourOpen(true);
+  }, [freePractice, sessionId]);
 
   function closeMobileChat() {
     setExpandedChatPath(null);
@@ -156,6 +177,7 @@ function ActiveSessionShell({
                 <aside
                   className={chatSidebarClassName}
                   aria-label="Session chat"
+                  data-tour="chat"
                   onKeyDown={(event) => {
                     if (mobileChatExpanded && event.key === "Escape") {
                       closeMobileChat();
@@ -190,7 +212,7 @@ function ActiveSessionShell({
                     </div>
                     {/* Voice requires a server-authoritative transcript (Supabase or files). */}
                     {!browserSession && (
-                      <div className="flex shrink-0 gap-1 border-b border-charcoal/10 bg-white px-3 pt-2">
+                      <div data-tour="chat-mode" className="flex shrink-0 gap-1 border-b border-charcoal/10 bg-white px-3 pt-2">
                         <button
                           type="button"
                           onClick={() => setVoiceMode(false)}
@@ -240,8 +262,9 @@ function ActiveSessionShell({
                   </div>
                 </aside>
               </div>
-              <SessionToolbar onOpenChat={openChat} />
+              <SessionToolbar onOpenChat={openChat} onOpenTour={freePractice ? () => setTourOpen(true) : undefined} />
             </div>
+            {tourOpen && <PracticeTour clientName={client.name} onClose={() => setTourOpen(false)} />}
           </RoomStateProvider>
         </ClientOpeningProvider>
       </ActivityBridgeProvider>

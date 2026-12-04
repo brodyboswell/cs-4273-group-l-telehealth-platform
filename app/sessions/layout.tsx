@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth/server";
 import { AccountHeader } from "@/components/account/AccountHeader";
 import { AccountNameProvider } from "@/components/account/AccountName";
 import { effectiveRole } from "@/lib/auth/authTypes";
-import { profileDisplayName, readEducatorProfile } from "@/lib/auth/profile";
+import { accountDisplayName, readEducatorProfile, readStudentProfile } from "@/lib/auth/profile";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +14,11 @@ export default async function SessionsLayout({
 }) {
   const user = await auth.getUser();
   if (!user) redirect("/login");
-  const profile = readEducatorProfile(user);
-  if (!profile && effectiveRole(user) === "educator") redirect("/welcome");
+  const role = effectiveRole(user);
+  const profile = role === "educator" ? readEducatorProfile(user) : readStudentProfile(user);
+  if (!profile) redirect("/welcome");
   return (
-    <AccountNameProvider name={profile ? profileDisplayName(profile) : null}>
+    <AccountNameProvider name={accountDisplayName(user)} role={role}>
       <div className="min-h-dvh bg-cream text-charcoal">
         <AccountHeader />
         {children}

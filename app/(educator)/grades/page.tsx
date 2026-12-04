@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { GradeBook, type GradeRow } from "@/components/educator/GradeBook";
 import { LoadError, PageHeader, PageShell, StudentsTabs } from "@/components/educator/ui";
+import { usesBrowserSessions } from "@/lib/chat/storageMode";
 import { listAssignments, listRoster } from "@/lib/educator/queries";
 
 export const metadata: Metadata = { title: "Grades · Practice Room" };
@@ -21,7 +22,10 @@ export default async function GradesPage({
             ...entry,
             assignmentId: assignment.id,
             clientName: assignment.client.name,
+            className: assignment.classRef?.name ?? null,
             dueDate: assignment.dueDate,
+            maxAttempts: assignment.maxAttempts,
+            gradePolicy: assignment.gradePolicy,
           })),
         )
       : [];
@@ -32,7 +36,7 @@ export default async function GradesPage({
         back={{ href: "/dashboard", label: "Dashboard" }}
         eyebrow="Students"
         title="Grades"
-        description="Score each assignment against the session rubric. Automatic grading will be added in a later update; for now, grades are entered by hand."
+        description="Open a student's attempts to read their session and score it against the rubric. When an assignment allows several attempts, its setting decides which grade counts. Grades are entered by hand for now."
       />
       <StudentsTabs current="/grades" />
       {failure || !roster.ok ? (
@@ -42,6 +46,7 @@ export default async function GradesPage({
           rows={rows}
           students={roster.data}
           studentFilter={roster.data.some((entry) => entry.id === student) ? student! : ""}
+          reviewAvailable={!usesBrowserSessions()}
         />
       )}
     </PageShell>

@@ -125,6 +125,59 @@ voice-agent/                 # Separate Python process: realtime voice AI (LiveK
 
 *Append-only. Add new entries at the top.*
 
+**2026-12-04 — Free practice ends cleanly and includes a room tour**
+Context: Ending free practice could show "your assignment couldn't be marked complete" because the end route asked the database to complete an attempt for every student session. Free practice should also teach students how the practice room works.
+Decision: The end route skips assignment completion when the ended transcript has no `client`, since students only create client-less sessions for free practice. If `complete_assignment_session` fails, `isAssignmentSession` (in `lib/student/server.ts`) checks `assignment_attempts`; the error is shown only when an attempt is linked to the session, so a site without the classes migration also ends cleanly. The practice layout passes `studentSession`, and `SessionShell` treats a student session without a client as free practice. That session opens `PracticeTour` automatically once per session (sessionStorage `practice-tour-shown:<sessionId>`), and a Tour toolbar button replays it. The tour highlights elements marked with `data-tour` (client camera, chat, Voice/Text, room activities, Client control, End session, Tour), centers its card when a target isn't on screen, and skips the Voice/Text step in browser storage mode.
+Rationale: Free practice has no attempt to turn in, so a database failure there shouldn't block ending it. Keeping the targets as `data-tour` attributes leaves the room components unchanged apart from one attribute each.
+Gotcha: In browser storage mode the server can't read the transcript when ending, so a student's session there still relies on the attempt lookup. Rename or move a `data-tour` attribute together with its step in `PracticeTour.tsx`, or that step falls back to a centered card.
+
+**2026-12-04 — First-login profile with optional gender for both roles**
+Context: Students should give their name when they first log in, and educators should see each student's name and gender. Gender is optional and can be changed in Settings, for both roles.
+Decision: `lib/auth/profile.ts` adds an optional `gender` (`PERSON_GENDERS`: Woman, Man, Non-binary, Prefer not to say) to both profiles, stored in `user_metadata.gender`; a blank value saves as null. `/welcome` now serves both roles: students enter a first and last name, and educators also pick a title. The courses and sessions layouts send students without a name to `/welcome`, the same way educator pages already did. Students edit their profile at `/courses/settings`. `refresh_my_roster_name` now also copies the gender into `roster_students.student_gender`. It runs when a student joins a class and whenever they save their profile. The roster, the class member list, grades, and `/review` show it.
+Rationale: One first-login page and one set of validation rules for both roles. Educators see only what the student entered, and only for students in their classes.
+Gotcha:
+- Rerun the classes migration to add `student_gender`.
+- Names and genders are owner-editable `user_metadata` and are display-only.
+- An unrecognized stored gender reads as not set rather than blocking the profile.
+- Practice rooms still don't force the prompt.
+
+**2026-12-04 — Classes with join codes and a student Courses page**
+Context: Educators need to group students into classes, and students need to see their assignments, practice sessions, and grades instead of the sample class-code page.
+Decision: `supabase/migrations/20261204000000_classes.sql` adds:
+- `classes`, with a 6-character code from `CLASS_CODE_ALPHABET` (no 0/O/1/I/L), plus `joining_open` and `archived_at`.
+- `class_members`.
+- `roster_students.user_id` and `student_name`.
+- `assignments.class_id`, `max_attempts` (1–10), and `grade_policy` (`latest` or `highest`).
+- `assignment_attempts`: one row per try, holding the session ID, completion time, and grade. Older grades on `assignment_students` move into attempt 1, and those columns are no longer written.
+
+Students get select-only row-level security on their own rows through `my_roster_student_ids()`. Every student write goes through a security-definer function:
+- `join_class` returns `joined`, `already_member`, or `closed`.
+- `start_assignment_session` reuses an unfinished attempt (so "Start over" doesn't use up an attempt), otherwise adds the next one. It returns `no_attempts_left` or `archived` when it can't.
+- `complete_assignment_session`.
+- `refresh_my_roster_name` copies the student's Settings name onto their roster rows.
+
+Educators can't set `roster_students.user_id`, and adding students by email is gone, so students join only with a code. `countedAttempt` picks the grade that counts: the latest finished attempt, or the best fully graded one. Educators grade each attempt on `/grades`. Only the test student can get a grade without a session.
+
+Educators open a student's transcript and saved AI feedback at `/review/[sessionId]` (download: `/api/educator/transcripts/[sessionId]`). `lib/educator/transcripts.ts` checks two things: the attempt is the educator's (row-level security), and the transcript owner is the student account linked to that roster row.
+
+Class management lives in `lib/educator/classActions.ts`: rename, a new code, close joining, archive (closes joining, blocks new assignments and attempts), delete (refused when the class has assignments), and removing a member.
+
+Students land on `/courses`, which shows:
+- a "Due soon" list: unfinished work due within 7 days or overdue, based on the browser's local date
+- a prompt to add their name
+- free practice with the default persona (`practice: true`, not linked to any assignment)
+
+Students set their name and password at `/courses/settings`. `POST /api/sessions` takes the client from the assignment, not the request, and checks archive status and remaining attempts before creating the transcript.
+Rationale: Students only see data they opted into by entering a code. Attempts keep every try reviewable, while the educator decides which grade counts.
+Gotcha:
+- Run the migration after the educator workspace and approval migrations. It is safe to rerun, including over an earlier draft.
+- `assignment_attempts` deliberately has no foreign key to `assignment_students`. With one, PostgREST sees two paths between `assignments` and `assignment_students` and refuses to embed them.
+- Roles and student names are owner-editable `user_metadata`, so names are display-only.
+- Joining isn't rate-limited.
+- Removing a member keeps their `assignment_students` rows, but students only see assignments through classes they belong to.
+- Lowering `max_attempts` below what a student already used keeps those attempts but blocks new ones.
+- Review links are hidden in browser storage mode, where there are no server transcripts.
+
 **2026-12-03 — Merge roles and the educator workspace with instructor approval**
 Context: Main added instructor approval (`account_access`), an administrator dashboard, invitations, and session history while this branch added educator/student roles, the educator workspace, profiles, and password reset.
 Decision: Middleware checks, in order: signed in, administrator for `/admin`, approval (redirecting to `/account/pending`), then role (students stay on `/class-code`; educators are kept off it). `/account/pending`, `/auth/set-password`, and `/reset-password` work before approval. `/signup` shows the educator/student chooser when no `?role=` is given, because the shared registration link has none; `registerAccount` stores the chosen role. Email-link callbacks go to `/account/pending`, which forwards approved users to their role's home; recovery links still go to `/reset-password`. `auth.getUser()` returns approved users only, with `user_metadata` for roles and profiles. `educatorContext()` also requires approval, because server actions can be posted to public routes. Manual grades follow main's rubric (1–5 per skill, `objective` and level `criterion` text) instead of the earlier 0–3 scale.

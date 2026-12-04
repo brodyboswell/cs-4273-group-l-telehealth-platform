@@ -15,10 +15,10 @@ const CHOICES = [
     badge: "bg-sage/35",
   },
   {
-    href: "/students",
+    href: "/classes",
     icon: "graduation",
-    title: "View students",
-    description: "Manage your roster, assign clients, track due dates, and enter grades.",
+    title: "Classes and students",
+    description: "Create a class and share its code, assign clients, track due dates, and enter grades.",
     badge: "bg-terracotta/25",
   },
 ] as const;
@@ -28,8 +28,9 @@ export default async function DashboardPage() {
   const stats = counts.ok
     ? [
         { href: "/clients", label: "My Clients", value: counts.data.clients },
+        { href: "/classes", label: "Classes", value: counts.data.classes },
         { href: "/students", label: "Students", value: counts.data.students },
-        { href: "/assignments", label: "Assignments", value: counts.data.assignments },
+        { href: "/assignments", label: "Open assignments", value: counts.data.assignments },
       ]
     : [];
 
@@ -54,7 +55,7 @@ export default async function DashboardPage() {
             <span className="mt-5 text-xl font-semibold">{choice.title}</span>
             <span className="mt-2 flex-1 text-sm leading-relaxed text-charcoal/70">{choice.description}</span>
             <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold">
-              {choice.href === "/students" ? "Open roster" : "Get started"}
+              {choice.href === "/classes" ? "Open classes" : "Get started"}
               <span aria-hidden="true" className="transition group-hover:translate-x-0.5">→</span>
             </span>
           </Link>
@@ -62,7 +63,7 @@ export default async function DashboardPage() {
       </div>
 
       {counts.ok ? (
-        <div className="mt-6 grid grid-cols-3 gap-3">
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {stats.map((stat) => (
             <Link
               key={stat.href}
