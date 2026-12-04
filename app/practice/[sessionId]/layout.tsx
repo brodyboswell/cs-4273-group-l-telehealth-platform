@@ -7,6 +7,7 @@ import {
 import { isValidSessionId } from "@/lib/chat/validation";
 import { SessionShell } from "@/components/session/SessionShell";
 import { usesBrowserSessions } from "@/lib/chat/storageMode";
+import { effectiveRole } from "@/lib/auth/authTypes";
 
 export default async function ActivePracticeLayout({
   children,
@@ -19,6 +20,7 @@ export default async function ActivePracticeLayout({
   if (!user) redirect("/login");
   const { sessionId } = await params;
   if (!isValidSessionId(sessionId)) redirect("/sessions/new");
+  const studentSession = effectiveRole(user) === "student";
   if (usesBrowserSessions())
     return (
       <SessionShell
@@ -27,6 +29,7 @@ export default async function ActivePracticeLayout({
         userId={user.id}
         name="Practice session"
         browserSession
+        studentSession={studentSession}
       >
         {children}
       </SessionShell>
@@ -45,6 +48,7 @@ export default async function ActivePracticeLayout({
       userId={user.id}
       name={transcript.name || `Practice with ${transcript.personaName}`}
       client={transcript.client}
+      studentSession={studentSession}
     >
       {children}
     </SessionShell>

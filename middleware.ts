@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "./lib/supabase/config";
 import { isAdministrator } from "./lib/auth/adminAccess";
 import { hasAccountApproval } from "./lib/auth/approval";
-import { LOGIN_DESTINATIONS, effectiveRole } from "./lib/auth/authTypes";
+import { LOGIN_DESTINATIONS, effectiveRole, roleMayOpen } from "./lib/auth/authTypes";
 import { VOICE_AGENT_ROUTES } from "./lib/voice/agentRoutes";
 
 const PUBLIC_AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/auth/callback", "/auth/invite", "/auth/invite/accept"];
@@ -83,12 +83,10 @@ export async function middleware(request: NextRequest) {
   }
 
   const role = effectiveRole(data.user);
-  const home = LOGIN_DESTINATIONS[role];
-  const allowed = role === "student" ? path === home : path !== LOGIN_DESTINATIONS.student;
-  if (!allowed) {
+  if (!roleMayOpen(role, path)) {
     return withSessionCookies(isApi
       ? NextResponse.json({ error: "Your account doesn't have access to this." }, { status: 403 })
-      : NextResponse.redirect(new URL(home, request.url)));
+      : NextResponse.redirect(new URL(LOGIN_DESTINATIONS[role], request.url)));
   }
   return noStore(response);
 }
@@ -103,13 +101,16 @@ export const config = {
     "/account/:path*",
     "/admin/:path*",
     "/class-code",
+    "/courses/:path*",
     "/welcome",
     "/dashboard",
     "/settings",
+    "/classes/:path*",
     "/clients/:path*",
     "/students/:path*",
     "/assignments/:path*",
     "/grades/:path*",
+    "/review/:path*",
     "/practice/:path*",
     "/sessions/:path*",
     "/api/:path*",

@@ -5,16 +5,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/auth/supabaseAuth";
 import { Icon } from "@/components/ui/Icon";
-import { useAccountName } from "./AccountName";
+import type { LoginRole } from "@/lib/auth/authTypes";
+import { useAccountName, useAccountRole } from "./AccountName";
 
-const MENU_LINKS = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/sessions/new", label: "Create a practice session" },
-  { href: "/clients", label: "My Clients" },
-  { href: "/students", label: "Students" },
-  { href: "/sessions", label: "Session logs" },
-  { href: "/settings", label: "Settings" },
-];
+const MENU_LINKS: Record<LoginRole, { href: string; label: string }[]> = {
+  educator: [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/sessions/new", label: "Create a practice session" },
+    { href: "/clients", label: "My Clients" },
+    { href: "/classes", label: "Classes" },
+    { href: "/students", label: "Students" },
+    { href: "/sessions", label: "Session logs" },
+    { href: "/settings", label: "Settings" },
+  ],
+  student: [
+    { href: "/courses", label: "Courses" },
+    { href: "/sessions", label: "Session logs" },
+    { href: "/courses/settings", label: "Settings" },
+  ],
+};
 
 function isCurrentLink(href: string, pathname: string): boolean {
   // Individual session logs live under /sessions/<id>, but /sessions/new is session setup.
@@ -26,6 +35,7 @@ export function AccountMenu() {
   const router = useRouter();
   const pathname = usePathname();
   const accountName = useAccountName();
+  const role = useAccountRole();
   const details = useRef<HTMLDetailsElement>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [pending, setPending] = useState(false);
@@ -93,9 +103,9 @@ export function AccountMenu() {
         className="absolute right-0 top-full z-50 mt-2 w-56 rounded-panel border border-charcoal/15 bg-white p-2 shadow-lg"
       >
         <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-charcoal/50">
-          Educator
+          {role === "student" ? "Student" : "Educator"}
         </p>
-        {MENU_LINKS.map((link) => (
+        {MENU_LINKS[role].map((link) => (
           <Link
             key={link.href}
             href={link.href}

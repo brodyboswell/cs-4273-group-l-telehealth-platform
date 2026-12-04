@@ -50,8 +50,8 @@ describe("authentication middleware", () => {
     assert.equal(api.status, 401);
     const page = await middleware(new NextRequest("http://localhost/practice"));
     assert.equal(page.headers.get("location"), "http://localhost/login");
-    const classCode = await middleware(new NextRequest("http://localhost/class-code"));
-    assert.equal(classCode.headers.get("location"), "http://localhost/login");
+    const courses = await middleware(new NextRequest("http://localhost/courses"));
+    assert.equal(courses.headers.get("location"), "http://localhost/login");
     const login = await middleware(new NextRequest("http://localhost/login"));
     assert.equal(login.status, 200);
     assert.match(login.headers.get("cache-control") ?? "", /no-store/);
@@ -94,7 +94,7 @@ describe("authentication middleware", () => {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
     for (const metadata of [{ role: "student" }, { role: "educator" }]) {
       mockUserLookup(context, signedInRequest("/", metadata).user, false);
-      for (const path of ["/class-code", "/dashboard"]) {
+      for (const path of ["/courses", "/dashboard"]) {
         const page = await middleware(signedInRequest(path, metadata).request);
         assert.equal(page.headers.get("location"), "http://localhost/account/pending", path);
       }
@@ -106,21 +106,19 @@ describe("authentication middleware", () => {
     }
   });
 
-  it("keeps students on the class code page", async (context) => {
+  it("keeps students on their courses, practice sessions, and session logs", async (context) => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
     const metadata = { role: "student" };
     mockUserLookup(context, signedInRequest("/", metadata).user);
-    for (const path of ["/sessions/new", "/dashboard", "/clients", "/students", "/assignments", "/grades"]) {
+    for (const path of ["/sessions/new", "/dashboard", "/clients", "/classes", "/students", "/assignments", "/grades", "/settings", "/class-code"]) {
       const educatorPage = await middleware(signedInRequest(path, metadata).request);
-      assert.equal(educatorPage.headers.get("location"), "http://localhost/class-code", path);
+      assert.equal(educatorPage.headers.get("location"), "http://localhost/courses", path);
     }
-    const api = await middleware(signedInRequest("/api/chat", metadata).request);
-    assert.equal(api.status, 403);
-    const classCode = await middleware(signedInRequest("/class-code", metadata).request);
-    assert.equal(classCode.status, 200);
-    const reset = await middleware(signedInRequest("/reset-password", metadata).request);
-    assert.equal(reset.status, 200);
+    for (const path of ["/courses", "/courses/7d1f8c1e-2a5b-4c3d-9e8f-0a1b2c3d4e5f", "/practice/s-abc12345", "/sessions", "/sessions/s-abc12345", "/api/chat", "/reset-password"]) {
+      const page = await middleware(signedInRequest(path, metadata).request);
+      assert.equal(page.status, 200, path);
+    }
   });
 
   it("keeps the forgot-password page public", async () => {
@@ -130,15 +128,20 @@ describe("authentication middleware", () => {
     assert.equal(forgot.status, 200);
   });
 
-  it("sends educators and legacy accounts away from the class code page", async (context) => {
+  it("sends educators and legacy accounts away from student courses", async (context) => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
     for (const metadata of [{ role: "educator" }, {}]) {
       mockUserLookup(context, signedInRequest("/", metadata).user);
-      const classCode = await middleware(signedInRequest("/class-code", metadata).request);
-      assert.equal(classCode.headers.get("location"), "http://localhost/dashboard");
-      const dashboard = await middleware(signedInRequest("/dashboard", metadata).request);
-      assert.equal(dashboard.status, 200);
+      for (const path of ["/courses", "/courses/7d1f8c1e-2a5b-4c3d-9e8f-0a1b2c3d4e5f"]) {
+        const courses = await middleware(signedInRequest(path, metadata).request);
+        assert.equal(courses.headers.get("location"), "http://localhost/dashboard", path);
+      }
+      for (const path of ["/dashboard", "/classes", "/sessions/new"]) {
+        const page = await middleware(signedInRequest(path, metadata).request);
+        assert.equal(page.status, 200, path);
+      }
+      context.mock.restoreAll();
     }
   });
 });
@@ -185,7 +188,7 @@ describe("role-based sign-in", () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
     mockAuthServer(context, { role: "student" });
-    assert.deepEqual(await signIn(credentials, "student", testClient()), { ok: true, redirectTo: "/class-code" });
+    assert.deepEqual(await signIn(credentials, "student", testClient()), { ok: true, redirectTo: "/courses" });
   });
 
   it("rejects the other role's log in and signs the account back out", async (context) => {

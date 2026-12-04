@@ -8,9 +8,10 @@ import {
   duplicateClientName,
   isAssignmentStatus,
   isUuid,
+  MAX_ATTEMPTS,
+  parseAttemptSettings,
   parseDueDate,
   parseGrade,
-  parseStudentEmail,
 } from "./validation";
 
 type Result<T = object> = ({ ok: true } & T) | Failure;
@@ -79,20 +80,6 @@ export async function deleteClientAction(clientId: string): Promise<Result> {
   return { ok: true };
 }
 
-export async function addStudentAction(email: unknown): Promise<Result> {
-  const parsed = parseStudentEmail(email);
-  if (!parsed.ok) return parsed;
-  const context = await educatorContext();
-  if (!context) return NOT_ALLOWED;
-  const { error } = await context.supabase
-    .from("roster_students")
-    .insert({ email: parsed.email, educator_id: context.userId });
-  if (error?.code === "23505") return { ok: false, message: "That student is already on your roster." };
-  if (error) return dbFailure(error, "Could not add this student. Please try again.");
-  refresh("/students");
-  return { ok: true };
-}
-
 export async function removeStudentAction(studentId: string): Promise<Result> {
   if (!isUuid(studentId)) return INVALID;
   const context = await educatorContext();
@@ -108,25 +95,58 @@ export async function removeStudentAction(studentId: string): Promise<Result> {
 }
 
 export async function createAssignmentAction(input: {
+  classId: unknown;
   clientId: unknown;
   dueDate: unknown;
   studentIds: unknown;
+  maxAttempts: unknown;
+  gradePolicy: unknown;
 }): Promise<Result> {
+  if (!isUuid(input.classId)) return { ok: false, message: "Choose a class." };
   if (!isUuid(input.clientId)) return { ok: false, message: "Choose a client to assign." };
   const due = parseDueDate(input.dueDate);
   if (!due.ok) return due;
+  const settings = parseAttemptSettings(input.maxAttempts, input.gradePolicy);
+  if (!settings.ok) return settings;
   const studentIds = Array.isArray(input.studentIds) ? [...new Set(input.studentIds)] : [];
   if (studentIds.length === 0) return { ok: false, message: "Choose at least one student." };
   if (studentIds.length > 500 || !studentIds.every(isUuid)) return INVALID;
   const context = await educatorContext();
   if (!context) return NOT_ALLOWED;
+  const fallback = "Could not create this assignment. Please try again.";
+
+  const { data: classRow, error: classError } = await context.supabase
+    .from("classes")
+    .select("archived_at")
+    .eq("id", input.classId)
+    .eq("educator_id", context.userId)
+    .maybeSingle();
+  if (classError) return dbFailure(classError, fallback);
+  if (!classRow) return { ok: false, message: "This class no longer exists." };
+  if (classRow.archived_at) return { ok: false, message: "This class is archived. Restore it to add assignments." };
+
+  const { data: members, error: memberError } = await context.supabase
+    .from("class_members")
+    .select("student_id")
+    .eq("class_id", input.classId)
+    .in("student_id", studentIds);
+  if (memberError) return dbFailure(memberError, fallback);
+  if ((members ?? []).length !== studentIds.length)
+    return { ok: false, message: "Some selected students aren't in this class. Reload the page and try again." };
 
   const { data: assignment, error } = await context.supabase
     .from("assignments")
-    .insert({ client_id: input.clientId, due_date: due.date, educator_id: context.userId })
+    .insert({
+      client_id: input.clientId,
+      class_id: input.classId,
+      due_date: due.date,
+      max_attempts: settings.maxAttempts,
+      grade_policy: settings.gradePolicy,
+      educator_id: context.userId,
+    })
     .select("id")
     .single();
-  if (error) return dbFailure(error, "Could not create this assignment. Please try again.");
+  if (error) return dbFailure(error, fallback);
 
   const { error: linkError } = await context.supabase.from("assignment_students").insert(
     studentIds.map((studentId) => ({
@@ -150,28 +170,28 @@ export async function deleteAssignmentAction(assignmentId: string): Promise<Resu
   if (!context) return NOT_ALLOWED;
   const { error } = await context.supabase.from("assignments").delete().eq("id", assignmentId);
   if (error) return dbFailure(error, "Could not delete this assignment. Please try again.");
-  refresh("/assignments", "/students", "/grades");
+  refresh("/assignments", "/students", "/grades", "/classes");
   return { ok: true };
 }
 
-async function updateProgress(
+export async function updateAttemptSettingsAction(
   assignmentId: string,
-  studentId: string,
-  values: Record<string, unknown>,
-  fallback: string,
+  maxAttempts: unknown,
+  gradePolicy: unknown,
 ): Promise<Result> {
-  if (!isUuid(assignmentId) || !isUuid(studentId)) return INVALID;
+  if (!isUuid(assignmentId)) return INVALID;
+  const settings = parseAttemptSettings(maxAttempts, gradePolicy);
+  if (!settings.ok) return settings;
   const context = await educatorContext();
   if (!context) return NOT_ALLOWED;
   const { data, error } = await context.supabase
-    .from("assignment_students")
-    .update(values)
-    .eq("assignment_id", assignmentId)
-    .eq("student_id", studentId)
-    .select("student_id");
-  if (error) return dbFailure(error, fallback);
+    .from("assignments")
+    .update({ max_attempts: settings.maxAttempts, grade_policy: settings.gradePolicy })
+    .eq("id", assignmentId)
+    .select("id");
+  if (error) return dbFailure(error, "Could not update the attempt settings. Please try again.");
   if (!data?.length) return { ok: false, message: "This assignment no longer exists." };
-  refresh("/assignments", "/students", "/grades");
+  refresh("/assignments", "/students", "/grades", "/classes");
   return { ok: true };
 }
 
@@ -180,40 +200,100 @@ export async function updateAssignmentStatusAction(
   studentId: string,
   status: unknown,
 ): Promise<Result> {
-  if (!isAssignmentStatus(status)) return INVALID;
-  return updateProgress(
-    assignmentId,
-    studentId,
-    { status, completed_at: status === "completed" ? new Date().toISOString() : null },
-    "Could not update this status. Please try again.",
-  );
+  if (!isAssignmentStatus(status) || !isUuid(assignmentId) || !isUuid(studentId)) return INVALID;
+  const context = await educatorContext();
+  if (!context) return NOT_ALLOWED;
+  const { data, error } = await context.supabase
+    .from("assignment_students")
+    .update({ status, completed_at: status === "completed" ? new Date().toISOString() : null })
+    .eq("assignment_id", assignmentId)
+    .eq("student_id", studentId)
+    .select("student_id");
+  if (error) return dbFailure(error, "Could not update this status. Please try again.");
+  if (!data?.length) return { ok: false, message: "This assignment no longer exists." };
+  refresh("/assignments", "/students", "/grades");
+  return { ok: true };
 }
 
+/**
+ * Grades one attempt. Without an attemptId, records a grade with no practice
+ * session as a new attempt; only the test student allows that, because real
+ * students' attempts come from their sessions.
+ */
 export async function saveGradeAction(
-  assignmentId: string,
-  studentId: string,
+  target: { attemptId: string } | { assignmentId: string; studentId: string },
   input: unknown,
 ): Promise<Result> {
   const grade = parseGrade(input);
   if (!grade.ok) return grade;
-  return updateProgress(
-    assignmentId,
-    studentId,
-    {
-      scores: grade.scores,
-      feedback: grade.feedback,
-      rubric_version: RUBRIC_VERSION,
-      graded_at: new Date().toISOString(),
-    },
-    "Could not save this grade. Please try again.",
-  );
+  const values = {
+    scores: grade.scores,
+    feedback: grade.feedback,
+    rubric_version: RUBRIC_VERSION,
+    graded_at: new Date().toISOString(),
+  };
+  const fallback = "Could not save this grade. Please try again.";
+  const context = await educatorContext();
+  if (!context) return NOT_ALLOWED;
+
+  if ("attemptId" in target) {
+    if (!isUuid(target.attemptId)) return INVALID;
+    const { data, error } = await context.supabase
+      .from("assignment_attempts")
+      .update(values)
+      .eq("id", target.attemptId)
+      .select("id");
+    if (error) return dbFailure(error, fallback);
+    if (!data?.length) return { ok: false, message: "This attempt no longer exists." };
+  } else {
+    if (!isUuid(target.assignmentId) || !isUuid(target.studentId)) return INVALID;
+    const { data: student, error: studentError } = await context.supabase
+      .from("roster_students")
+      .select("is_test")
+      .eq("id", target.studentId)
+      .maybeSingle();
+    if (studentError) return dbFailure(studentError, fallback);
+    if (student?.is_test !== true)
+      return { ok: false, message: "Grade this student after they finish a practice session." };
+    const { count, error: countError } = await context.supabase
+      .from("assignment_attempts")
+      .select("id", { count: "exact", head: true })
+      .eq("assignment_id", target.assignmentId)
+      .eq("student_id", target.studentId);
+    if (countError) return dbFailure(countError, fallback);
+    const number = (count ?? 0) + 1;
+    if (number > MAX_ATTEMPTS) return { ok: false, message: `An assignment can have at most ${MAX_ATTEMPTS} attempts.` };
+    const { error } = await context.supabase.from("assignment_attempts").insert({
+      ...values,
+      assignment_id: target.assignmentId,
+      student_id: target.studentId,
+      educator_id: context.userId,
+      attempt_number: number,
+      completed_at: values.graded_at,
+    });
+    if (error) return dbFailure(error, fallback);
+    await context.supabase
+      .from("assignment_students")
+      .update({ status: "completed", completed_at: values.graded_at })
+      .eq("assignment_id", target.assignmentId)
+      .eq("student_id", target.studentId)
+      .neq("status", "completed");
+  }
+  refresh("/assignments", "/students", "/grades");
+  return { ok: true };
 }
 
-export async function clearGradeAction(assignmentId: string, studentId: string): Promise<Result> {
-  return updateProgress(
-    assignmentId,
-    studentId,
-    { scores: null, feedback: null, rubric_version: null, graded_at: null },
-    "Could not clear this grade. Please try again.",
-  );
+export async function clearGradeAction(attemptId: string): Promise<Result> {
+  if (!isUuid(attemptId)) return INVALID;
+  const context = await educatorContext();
+  if (!context) return NOT_ALLOWED;
+  const { data, error } = await context.supabase
+    .from("assignment_attempts")
+    .update({ scores: null, feedback: null, rubric_version: null, graded_at: null })
+    .eq("id", attemptId)
+    .select("id");
+  if (error) return dbFailure(error, "Could not clear this grade. Please try again.");
+  if (!data?.length) return { ok: false, message: "This attempt no longer exists." };
+  refresh("/assignments", "/students", "/grades");
+  return { ok: true };
 }

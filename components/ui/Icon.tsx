@@ -19,7 +19,8 @@ type IconName =
   | "plus"
   | "copy"
   | "trash"
-  | "calendar";
+  | "calendar"
+  | "help";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   settings: (
@@ -94,6 +95,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" />
     </>
   ),
 };

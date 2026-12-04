@@ -69,6 +69,10 @@ export function LoadError({ message, setupRequired }: { message: string; setupRe
               <code className="rounded bg-white/70 px-1">supabase/migrations/20261201000000_educator_workspace.sql</code>{" "}
               into a new query and run it.
             </li>
+            <li>
+              Do the same with{" "}
+              <code className="rounded bg-white/70 px-1">supabase/migrations/20261204000000_classes.sql</code>.
+            </li>
             <li>Reload this page.</li>
           </ol>
         </>
@@ -80,6 +84,7 @@ export function LoadError({ message, setupRequired }: { message: string; setupRe
 }
 
 const STUDENT_TABS = [
+  { href: "/classes", label: "Classes" },
   { href: "/students", label: "Roster" },
   { href: "/assignments", label: "Assignments" },
   { href: "/grades", label: "Grades" },

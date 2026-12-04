@@ -25,7 +25,7 @@ export default async function SettingsPage() {
           <h2 id="profile-heading" className="text-lg font-semibold">
             Profile
           </h2>
-          <p className="mt-1 text-sm text-charcoal/65">Your title and name are shown in the account menu.</p>
+          <p className="mt-1 text-sm text-charcoal/65">Your title and name are shown in the account menu and to students in your classes.</p>
           <div className="mt-5">
             <ProfileForm initial={profile} submitLabel="Save changes" />
           </div>

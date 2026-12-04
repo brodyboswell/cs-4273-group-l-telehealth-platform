@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { effectiveRole } from "@/lib/auth/authTypes";
 import { auth } from "@/lib/auth/server";
 import { usesBrowserSessions } from "@/lib/chat/storageMode";
 import { listTranscripts } from "@/lib/chat/transcriptStore";
@@ -17,6 +18,7 @@ export default async function SessionLogsPage({ searchParams }: {
   const { page: input } = await searchParams;
   const page = input && /^\d{1,6}$/.test(input) ? Math.max(1, Number(input)) : 1;
   const browserOnly = usesBrowserSessions();
+  const isStudent = effectiveRole(user) === "student";
   const sessions = await listTranscripts(user.id, { offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1 });
   const hasNext = sessions.length > PAGE_SIZE;
 
@@ -25,7 +27,9 @@ export default async function SessionLogsPage({ searchParams }: {
       <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-charcoal/60">Your practice</p>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">Session logs</h1>
-        <Link href="/sessions/new" className="rounded-panel bg-charcoal px-4 py-2.5 text-sm font-semibold text-cream hover:bg-charcoal/90">Start a session</Link>
+        {isStudent
+          ? <Link href="/courses" className="rounded-panel bg-charcoal px-4 py-2.5 text-sm font-semibold text-cream hover:bg-charcoal/90">Go to my courses</Link>
+          : <Link href="/sessions/new" className="rounded-panel bg-charcoal px-4 py-2.5 text-sm font-semibold text-cream hover:bg-charcoal/90">Start a session</Link>}
       </div>
       <p className="mt-3 text-sm leading-relaxed text-charcoal/70">Revisit your conversations and saved feedback. Only sessions belonging to your account appear here.</p>
       {browserOnly ? (

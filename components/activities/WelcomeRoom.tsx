@@ -114,7 +114,7 @@ export function WelcomeRoom() {
       className="room-container flex h-full w-full items-center justify-center overflow-hidden bg-[#eae5da] select-none"
       onDragStart={(event) => event.preventDefault()}
     >
-      <div ref={room} className="room-stage relative shrink-0">
+      <div ref={room} data-tour="activities" className="room-stage relative shrink-0">
         {/* The background has no activity objects, so moving one leaves no duplicate. */}
         <Image
           src="/room-background.png"
