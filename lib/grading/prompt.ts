@@ -1,3 +1,4 @@
+import { channelSuffix } from "../chat/entryDisplay";
 import type { Transcript, TranscriptEntry } from "../chat/types";
 import { GRADE_TOOL_NAME } from "./parseGrade";
 import { CRITERIA, RUBRIC_VERSION, SCORE_SCALE, type Score } from "./rubric";
@@ -21,13 +22,13 @@ export function renderTranscriptForGrading(transcript: Transcript): string {
   for (const entry of transcript.entries) {
     const text = neutralize(entry.text);
     if (entry.speaker === "learner") {
-      lines.push(`#${entry.seq} Learner: ${text}`);
+      lines.push(`#${entry.seq} Learner${channelSuffix(entry)}: ${text}`);
     } else if (entry.speaker === "virtual_client") {
       const actions = (entry.actions ?? [])
         .map((a) => `${a.activityId}.${a.tool}`)
         .join(", ");
       lines.push(
-        `#${entry.seq} Child (${transcript.personaName}): ${text}${
+        `#${entry.seq} Child (${transcript.personaName})${channelSuffix(entry)}: ${text}${
           actions ? ` [child used activity tool: ${actions}]` : ""
         }`,
       );

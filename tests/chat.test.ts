@@ -229,6 +229,8 @@ describe("chat HTTP endpoints", () => {
     assert.equal(response.headers.get("cache-control"), "no-store");
     const data = await response.json();
     assert.equal(data.learnerEntry.text, "Hi Alex");
+    assert.equal(data.learnerEntry.channel, "chat");
+    assert.equal(data.reply.channel, "chat");
     assert.equal(data.reply.model, "mock:offline");
     assert.equal(data.reply.seq, data.learnerEntry.seq + 1);
     const download = await getTranscript(
@@ -241,7 +243,7 @@ describe("chat HTTP endpoints", () => {
       download.headers.get("content-disposition"),
       'attachment; filename="transcript-api-session.txt"',
     );
-    assert.match(await download.text(), /Learner: Hi Alex/);
+    assert.match(await download.text(), /Learner \(chat\): Hi Alex/);
   });
 
   it("passes feelings context to the mock, records its action, and deduplicates notices", async () => {

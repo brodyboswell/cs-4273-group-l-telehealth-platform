@@ -17,6 +17,7 @@ import {
   loadBrowserSession,
   saveBrowserSession,
 } from "@/lib/chat/browserSession";
+import { activityName, channelLabel } from "@/lib/chat/entryDisplay";
 import { waitForMinimumThinkTime } from "@/lib/chat/thinkDelay";
 import { usePracticeSession } from "@/components/session/PracticeSession";
 import {
@@ -618,7 +619,7 @@ export function ChatPanel({
                         ? "Navigation result"
                         : e.activityEvent?.type === "client_opening_followup"
                           ? "Client activity"
-                          : "Chess activity"}
+                          : `${activityName(e.activityEvent?.activityId ?? e.activity?.activityId)} activity`}
                     </span>
                   )}
                   {e.text}
@@ -631,8 +632,9 @@ export function ChatPanel({
                       ? "Activity"
                       : mine
                         ? "You"
-                        : clientName} ·{" "}
-                  {formatTime(e.timestamp)}
+                        : clientName}
+                   {channelLabel(e) ? ` · ${channelLabel(e)}` : ""} ·{" "}
+                   {formatTime(e.timestamp)}
                 </span>
               </div>
             );

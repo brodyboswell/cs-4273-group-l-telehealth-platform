@@ -91,6 +91,7 @@ export async function POST(request: Request) {
       if (!transcript) return "missing";
       if (transcript.endedAt) return "ended";
       await appendEntry(transcript, "virtual_client", text, {
+        channel: "voice",
         model: "voice-agent",
         actions: [action],
       });
