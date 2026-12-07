@@ -314,6 +314,7 @@ export async function POST(request: Request) {
           "learner",
           operation.text,
           {
+            channel: "chat",
             activity: activeActivity
               ? {
                   activityId: activeActivity.activityId,
@@ -458,6 +459,7 @@ export async function POST(request: Request) {
             "I couldn't complete that activity action. Could you ask me to try again?";
           if (fallbackText) {
             await appendEntry(transcript, "virtual_client", fallbackText, {
+              channel: "chat",
               model: reply.model,
               latencyMs: Math.round(performance.now() - started),
               ...(operation.kind === "activity_turn"
@@ -509,6 +511,7 @@ export async function POST(request: Request) {
           "virtual_client",
           replyText,
           {
+            channel: "chat",
             model: reply.model,
             latencyMs: Math.round(performance.now() - started),
             ...(actions.length > 0 ? { actions } : {}),

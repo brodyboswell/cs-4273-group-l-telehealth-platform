@@ -71,6 +71,9 @@ export function isTranscript(value: unknown): value is Transcript {
         entry.speaker === "activity") &&
       typeof entry.text === "string" &&
       isTimestamp(entry.timestamp) &&
+      (entry.channel === undefined ||
+        entry.channel === "chat" ||
+        entry.channel === "voice") &&
       (entry.model === undefined || typeof entry.model === "string") &&
       (entry.latencyMs === undefined ||
         (typeof entry.latencyMs === "number" &&

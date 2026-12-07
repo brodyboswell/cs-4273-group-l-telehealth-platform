@@ -93,6 +93,7 @@ export async function POST(request: Request) {
       if (!transcript) return "missing";
       if (transcript.endedAt) return "ended";
       return appendEntry(transcript, speaker, text.trim(), {
+        channel: "voice",
         ...(typeof model === "string" ? { model } : {}),
         ...(typeof latencyMs === "number" ? { latencyMs: Math.round(latencyMs) } : {}),
       });

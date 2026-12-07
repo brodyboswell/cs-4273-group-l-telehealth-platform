@@ -20,6 +20,7 @@ import type { VirtualClient } from "./clientProfile";
 import type { ChatTurn, Speaker, Transcript, TranscriptEntry } from "./types";
 import { usesBrowserSessions, usesDatabaseSessions } from "./storageMode";
 import { transcriptDatabase } from "./transcriptDb";
+import { channelSuffix, toolSummaries } from "./entryDisplay";
 
 export class TranscriptAccessError extends Error {}
 export class SessionEndedError extends Error {}
@@ -224,6 +225,7 @@ function pushEntry(
     TranscriptEntry,
     | "latencyMs"
     | "model"
+    | "channel"
     | "activity"
     | "actions"
     | "activityNotice"
@@ -253,6 +255,7 @@ export async function appendEntry(
     TranscriptEntry,
     | "latencyMs"
     | "model"
+    | "channel"
     | "activity"
     | "actions"
     | "activityNotice"
@@ -415,7 +418,8 @@ export function formatTranscriptText(t: Transcript): string {
     "".padEnd(60, "-"),
   ];
   const lines = t.entries.flatMap((e) => [
-    `[${e.timestamp}] #${e.seq} ${SPEAKER_LABEL[e.speaker](t)}: ${e.text}`,
+    `[${e.timestamp}] #${e.seq} ${SPEAKER_LABEL[e.speaker](t)}${channelSuffix(e)}: ${e.text}`,
+    ...toolSummaries(e).map((line) => `  Tool: ${line}`),
     ...(e.activity
       ? [
           `  Activity context (${e.activity.activityId}): ${JSON.stringify(e.activity.state)}`,

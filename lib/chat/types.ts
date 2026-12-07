@@ -17,6 +17,9 @@ import type { OpeningCommand, PlatformEvent } from "@/lib/activities/opening";
 
 export type Speaker = "learner" | "virtual_client" | "system" | "activity";
 
+/** How a learner or virtual_client turn was delivered. Absent on older entries and events. */
+export type Channel = "chat" | "voice";
+
 export interface TranscriptEntry {
   /** 1-based position in the session; guarantees a stable order for replay and grading. */
   seq: number;
@@ -24,6 +27,8 @@ export interface TranscriptEntry {
   text: string;
   /** ISO-8601 timestamp (UTC) of when the server recorded the entry. */
   timestamp: string;
+  /** For learner and virtual_client turns: typed in the chat or spoken in a voice call. */
+  channel?: Channel;
   /** For virtual_client entries: how long the model took to answer, in ms. */
   latencyMs?: number;
   /** For virtual_client entries: which provider/model produced the reply. */

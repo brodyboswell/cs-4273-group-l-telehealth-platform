@@ -1,3 +1,9 @@
+import {
+  activityName,
+  entryBadges,
+  speakerLabel,
+  toolSummaries,
+} from "@/lib/chat/entryDisplay";
 import type { Transcript, TranscriptEntry } from "@/lib/chat/types";
 
 export function SessionDate({ value }: { value: string }) {
@@ -13,15 +19,26 @@ export function SessionStatus({ endedAt }: { endedAt?: string }) {
 }
 
 function Entry({ entry, clientName }: { entry: TranscriptEntry; clientName: string }) {
-  const label = entry.speaker === "learner" ? "You" : entry.speaker === "virtual_client" ? clientName : entry.speaker === "activity" ? "Activity" : "Session event";
   const isEvent = entry.speaker === "system" || entry.speaker === "activity";
+  const badges = entryBadges(entry);
+  const tools = toolSummaries(entry);
+  const activityId = entry.activityEvent?.activityId ?? entry.activity?.activityId;
   return (
     <li id={`entry-${entry.seq}`} className={`scroll-mt-6 rounded-panel border border-charcoal/10 p-4 ${isEvent ? "bg-cream" : "bg-white"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-semibold">{label} <span className="font-normal text-charcoal/50">#{entry.seq}</span></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <span>{speakerLabel(entry, clientName)} <span className="font-normal text-charcoal/50">#{entry.seq}</span></span>
+          {entry.speaker === "activity" && activityId && <span className="rounded-full bg-sage/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-charcoal/70">{activityName(activityId)}</span>}
+          {badges.map(badge => <span key={badge} className="rounded-full border border-charcoal/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-charcoal/70">{badge}</span>)}
+        </p>
         <span className="text-xs text-charcoal/60"><SessionDate value={entry.timestamp} /></span>
       </div>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{entry.text}</p>
+      {tools.length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs text-charcoal/70" aria-label="Tools used">
+          {tools.map(line => <li key={line}>Tool: {line}</li>)}
+        </ul>
+      )}
       {(entry.activity || entry.actions?.length || entry.activityEvent) ? (
         <details className="mt-3 text-xs text-charcoal/70">
           <summary className="cursor-pointer font-medium">Activity details</summary>
