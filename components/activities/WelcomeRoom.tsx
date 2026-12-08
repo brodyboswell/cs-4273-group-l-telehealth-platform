@@ -67,6 +67,7 @@ export function WelcomeRoom() {
   const { practicePath } = usePracticeSession();
   const [isOpening, startOpening] = useTransition();
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [isTvOn, setIsTvOn] = useState(false);
   const room = useRef<HTMLDivElement>(null);
   const { positions, setPositions } = useRoomState();
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -124,6 +125,44 @@ export function WelcomeRoom() {
           sizes="(max-width: 640px) calc(100vw - 80px), calc(100vw - 180px)"
           className="pointer-events-none object-cover"
         />
+        <div className="absolute left-[69%] top-[10%] w-[14.5%]">
+          <Image
+            src="/room-tv.png"
+            alt=""
+            width={1672}
+            height={941}
+            sizes="14.5vw"
+            className="pointer-events-none h-auto w-full"
+          />
+          {isTvOn ? (
+            <>
+              {/* Mount the third-party player only after the learner turns on the TV. */}
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/QGw8x4j_u5A?autoplay=0&rel=0"
+                title="TV YouTube video"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="absolute left-[6%] top-[10%] h-[79%] w-[88%] rounded-sm border-0 bg-black"
+              />
+              <button
+                type="button"
+                onClick={() => setIsTvOn(false)}
+                className="absolute left-1/2 top-full -translate-x-1/2 whitespace-nowrap rounded-full border border-charcoal/20 bg-white px-3 py-1 text-sm font-medium text-charcoal shadow-sm focus-visible:outline focus-visible:outline-4 focus-visible:outline-sage"
+              >
+                Turn off TV
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              aria-label="Turn on TV"
+              title="Turn on TV"
+              onClick={() => setIsTvOn(true)}
+              className="absolute inset-0 cursor-pointer rounded-lg hover:bg-white/5 focus-visible:outline focus-visible:outline-4 focus-visible:outline-sage"
+            />
+          )}
+        </div>
         {ACTIVITIES.map((activity) => {
           const position = positions[activity.id] ?? activity;
           return (
