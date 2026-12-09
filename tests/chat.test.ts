@@ -76,13 +76,13 @@ describe("transcript storage", () => {
     );
     const transcript = await readTranscript(id);
     assert.ok(transcript);
-    assert.equal(transcript.entries.length, 14);
+    assert.equal(transcript.entries.length, 13);
     assert.deepEqual(
       transcript.entries.map((entry) => entry.seq),
-      Array.from({ length: 14 }, (_, index) => index + 1),
+      Array.from({ length: 13 }, (_, index) => index + 1),
     );
     assert.deepEqual(
-      transcript.entries.slice(2).map((entry) => entry.text),
+      transcript.entries.slice(1).map((entry) => entry.text),
       Array.from({ length: 12 }, (_, index) => `Message ${index}`),
     );
     assert.equal(
@@ -147,13 +147,11 @@ describe("transcript storage", () => {
     await appendEntry(transcript, "system", "Provider failed");
     await appendEntry(transcript, "learner", "Follow-up question");
     const history = toChatHistory(transcript);
-    assert.equal(history[0].role, "user");
-    assert.equal(history[1].content, DEFAULT_PERSONA.openingLine);
-    assert.deepEqual(history[2], {
-      role: "user",
-      content: "First question\n\nFollow-up question",
-    });
-    assert.equal(transcript.entries.length, 5);
+    // The client does not speak first, so the history starts with the learner.
+    assert.deepEqual(history, [
+      { role: "user", content: "First question\n\nFollow-up question" },
+    ]);
+    assert.equal(transcript.entries.length, 4);
   });
 });
 

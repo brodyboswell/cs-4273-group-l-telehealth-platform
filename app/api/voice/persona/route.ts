@@ -37,6 +37,7 @@ export async function GET(request: Request) {
       id: persona.id,
       name: persona.name,
       openingLine: persona.openingLine,
+      speaksFirst: false,
       systemPrompt: persona.systemPrompt,
       ended: Boolean(transcript.endedAt),
     },

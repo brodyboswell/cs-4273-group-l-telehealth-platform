@@ -84,7 +84,7 @@ describe("Supabase transcript storage", () => {
     const retry = await createPracticeSession("owner-a", "Practice", "req-1");
     assert.equal(first.sessionId, retry.sessionId);
     assert.equal(db.rows.size, 1);
-    assert.equal(first.entries.length, 2);
+    assert.equal(first.entries.length, 1);
     await assert.rejects(getOwnedTranscript(first.sessionId, "owner-b"));
   });
 
@@ -101,10 +101,10 @@ describe("Supabase transcript storage", () => {
     const stored = (await readTranscript(created.sessionId))!;
     assert.deepEqual(
       stored.entries.map((entry) => entry.seq),
-      [1, 2, 3, 4],
+      [1, 2, 3],
     );
     assert.deepEqual(
-      stored.entries.slice(2).map((entry) => entry.text).sort(),
+      stored.entries.slice(1).map((entry) => entry.text).sort(),
       ["spoken", "typed"],
     );
     // The in-memory copy adopts the database's version.

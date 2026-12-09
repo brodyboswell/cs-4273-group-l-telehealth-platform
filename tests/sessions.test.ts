@@ -64,10 +64,10 @@ describe("hosted browser-only practice", () => {
       const reply = await send(transcript);
       assert.equal(reply.status, 200);
       const first = await reply.json();
-      assert.equal(first.transcript.entries.length, 4);
+      assert.equal(first.transcript.entries.length, 3);
       const next = await send(first.transcript);
       assert.equal(next.status, 200);
-      assert.equal((await next.json()).transcript.entries.length, 6);
+      assert.equal((await next.json()).transcript.entries.length, 5)
       assert.deepEqual((await (await getSessions()).json()).sessions, []);
       assert.equal((await get(sessionId)).status, 404);
       assert.equal((await end(sessionId)).status, 200);
@@ -173,7 +173,7 @@ describe("explicit practice sessions", () => {
     assert.equal(transcript.ownerId, "start-learner");
     assert.equal(transcript.name, "Rapport practice");
     assert.equal(transcript.personaName, "Jacob");
-    assert.equal(transcript.entries.length, 2);
+    assert.equal(transcript.entries.length, 1);
     const next = await (
       await start({ requestId: randomUUID(), name: "   " })
     ).json();

@@ -820,10 +820,15 @@ async def entrypoint(ctx: JobContext) -> None:
     # mid-chat) stays silent so the client doesn't repeat themself. add_to_chat_ctx=False
     # because the line is already seeded into chat_ctx above via the
     # transcript's "scripted:opening-line" entry.
-    if is_new_session:
+    # The client waits for the learner to speak unless the server asks for an
+    # opening line (persona.speaks_first), so a new call starts silent.
+    speak_opening = (
+        is_new_session and persona.speaks_first and bool(persona.opening_line.strip())
+    )
+    if speak_opening:
         session.say(persona.opening_line, add_to_chat_ctx=False)
     session_started.set()
-    logger.info("Voice session started (opening line queued: %s)", is_new_session)
+    logger.info("Voice session started (opening line queued: %s)", speak_opening)
     silence_check.start()
 
 

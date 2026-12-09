@@ -29,6 +29,7 @@ class Persona:
     opening_line: str
     system_prompt: str
     ended: bool
+    speaks_first: bool = True 
 
 
 def fetch_persona(
@@ -56,6 +57,7 @@ def fetch_persona(
             opening_line=data["openingLine"],
             system_prompt=data["systemPrompt"],
             ended=bool(data.get("ended", False)),
+            speaks_first=bool(data.get("speaksFirst", True)),
         )
     except KeyError as err:
         raise PersonaFetchError(f"Unexpected response shape from {url}: {data!r}") from err

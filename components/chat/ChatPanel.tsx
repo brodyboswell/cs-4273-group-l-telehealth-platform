@@ -18,7 +18,11 @@ import {
   saveBrowserSession,
 } from "@/lib/chat/browserSession";
 import { activityName, channelLabel } from "@/lib/chat/entryDisplay";
-import { waitForMinimumThinkTime } from "@/lib/chat/thinkDelay";
+import {
+  readPauseMs,
+  replyDelayMs,
+  waitForMinimumThinkTime,
+} from "@/lib/chat/thinkDelay";
 import { usePracticeSession } from "@/components/session/PracticeSession";
 import {
   useActivityBridge,
@@ -53,6 +57,9 @@ export function ChatPanel({
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  // True during the short "reading" pause before the typing indicator appears.
+  const [holdTyping, setHoldTyping] = useState(false);
+  const holdTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sessionIdRef = useRef(sessionId);
   const loadingRef = useRef(loading);
@@ -267,6 +274,14 @@ export function ChatPanel({
     setError(null);
     setDraft("");
 
+    // The client reads the message first; "typing" appears after a short pause.
+    const startedAt = performance.now();
+    setHoldTyping(true);
+    holdTypingTimer.current = setTimeout(
+      () => setHoldTyping(false),
+      readPauseMs(),
+    );
+
     // Show the learner's message right away; the server response replaces it.
     const optimistic: TranscriptEntry = {
       seq: -1,
@@ -324,6 +339,17 @@ export function ChatPanel({
       )
         throw new Error("Invalid chat response");
 
+       // Pace the reply like a person typing it: longer answers take longer.
+      const replyText = data.transcript.entries
+        .filter(
+          (entry) => entry.seq > lastSeq && entry.speaker === "virtual_client",
+        )
+        .at(-1)?.text;
+      if (replyText) {
+        await waitForMinimumThinkTime(startedAt, replyDelayMs(replyText));
+        if (activeSession.current !== sessionId) return;
+      }
+
       acceptTranscript(data.transcript);
       if (isOpeningCommand(data.opening)) clientOpening.open(data.opening);
       const rejectedActivityAction = data.transcript.entries.some(
@@ -369,6 +395,8 @@ export function ChatPanel({
       );
     } finally {
       sendInFlight.current = false;
+      if (holdTypingTimer.current) clearTimeout(holdTypingTimer.current);
+      setHoldTyping(false);
 
       if (activeSession.current === sessionId) {
         setSending(false);
@@ -594,6 +622,12 @@ export function ChatPanel({
             </p>
           )}
 
+          {!loading && visible.length === 0 && (
+            <p className="text-center text-sm text-charcoal/50">
+              {clientName} is in the session. Say hello to begin.
+            </p>
+          )}
+
           {visible.map((e, i) => {
             const mine = e.speaker === "learner";
             const activityEvent = e.speaker === "activity";
@@ -640,7 +674,7 @@ export function ChatPanel({
             );
           })}
 
-          {sending && (
+          {sending && !holdTyping && (
             <div className="flex items-start">
               <div className="rounded-2xl rounded-bl-sm border border-charcoal/10 bg-white px-4 py-2 text-sm italic text-charcoal/50">
                 {clientName} is typing…
