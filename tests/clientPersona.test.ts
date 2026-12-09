@@ -156,7 +156,7 @@ describe("sessions with a custom client", () => {
     assert.equal(transcript.personaId, CUSTOM_CLIENT_PERSONA_ID);
     assert.equal(transcript.personaName, "Maya");
     assert.equal(transcript.name, "Practice with Maya");
-    assert.equal(transcript.entries[1].speaker, "virtual_client");
+    assert.deepEqual(transcript.entries.map((entry) => entry.speaker), ["system"]);
     const text = await (
       await getTranscript(
         new Request(`http://localhost/api/transcripts/${sessionId}?format=txt`),

@@ -211,9 +211,7 @@ function buildTranscript(
     "system",
     `Session started with virtual client ${persona.name} (${persona.id}).`,
   );
-  pushEntry(t, "virtual_client", persona.openingLine, {
-    model: "scripted:opening-line",
-  });
+  
   return t;
 }
 
